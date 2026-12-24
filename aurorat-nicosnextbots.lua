@@ -29,19 +29,6 @@ if game.PlaceId ~= PLACE_IDS[gameName] then
 end
 
 local LANE_COUNT = LANE_COUNTS[gameName]
--- Only run where a layout is known.
-local gameName
-for _, name in ipairs(GAMES) do
-	if game.PlaceId == PLACE_IDS[name] then
-		gameName = name
-		break
-	end
-end
-if not gameName then
-	return warn("Aurorat does not support this game yet.")
-end
-
-local LANE_COUNT = LANE_COUNTS[gameName]
 
 -- Detach a previous execution before it keeps driving keys.
 if shared.Aurorat then
