@@ -7,7 +7,7 @@ local FILES = {
 }
 local file = FILES[game.PlaceId]
 if not file then
-	return warn("Aurorat does not support this game yet. (" .. game.PlaceId .. ")")
+	return warn("Aurorat doesn't support this game yet, but you still can make a suggestion in the discord server, dc.gg/aurorat")
 end
 local url = "https://raw.githubusercontent.com/7zeps/aurorat/main/src/" .. file
 local ok, source = pcall(function()

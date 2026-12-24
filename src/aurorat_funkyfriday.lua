@@ -26,7 +26,7 @@ end
 -- This build drives one layout only.
 local gameName = "FunkyFriday"
 if game.PlaceId ~= PLACE_IDS[gameName] then
-	return warn("Aurorat does not support this game yet.")
+	return warn("Aurorat doesn't support this game yet, but you still can make a suggestion in the discord server, dc.gg/aurorat")
 end
 
 local LANE_COUNT = LANE_COUNTS[gameName]
