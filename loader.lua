@@ -1,14 +1,15 @@
 -- Aurorat loader: picks the build for this place, run anywhere.
 local FILES = {
-	[6520999642] = "aurorat-remix.lua", -- Basically FNF: Remix
-	[6447798030] = "aurorat-funkyfriday.lua", -- Funky Friday
-	[10118559731] = "aurorat-nicosnextbots.lua", -- Nico's Nextbots
+	[6520999642] = "aurorat_remix.lua", -- Basically FNF: Remix
+	[6447798030] = "aurorat_funkyfriday.lua", -- Funky Friday
+	[10118559731] = "aurorat_nicosnextbots.lua", -- Nico's Nextbots
+	[2788229376] = "aurorat_dahood.lua", -- Da Hood
 }
 local file = FILES[game.PlaceId]
 if not file then
 	return warn("Aurorat does not support this game yet. (" .. game.PlaceId .. ")")
 end
-local url = "https://raw.githubusercontent.com/7zeps/aurorat/main/" .. file
+local url = "https://raw.githubusercontent.com/7zeps/aurorat/main/src/" .. file
 local ok, source = pcall(function()
 	return game:HttpGet(url)
 end)
