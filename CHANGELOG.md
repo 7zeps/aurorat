@@ -1,0 +1,77 @@
+# Changelog
+
+~ New game support: Da Hood
+# Aimbot & Silent Aim
+[+] Silent aim with FOV circle (separate left/middle/right colors, fill + gradient)
+[+] Aimbot with smoothing, radius and hit chance
+[+] Closest part / match Y axis / sticky aim
+[+] Visible check, ignore protected, allow knocked, ignore crew/team
+[+] Distance limit + player whitelist + target part selection
+[+] Triggerbot with delay
+# Exploits & Gun
+[+] Magic bullet
+[+] Manipulation (origin shifting)
+[+] Kill target's vehicle
+[+] Extra pellet
+[+] Firerate modifier
+[+] No shoot animation / no reload animation / full auto / auto reload
+[+] Auto-buy ammo with spare ammo count
+[+] Recoil percent control
+[+] AUG burst mode (burst amount)
+# Kill Aura
+[+] Target view / stomp / strafe with random offset
+[+] Movement prediction (multiplier + base)
+[+] Strafe speed (rps), random radius, offset X/Y
+[+] Focus target, target source, distance scaling
+# Ragebot
+[+] Autobuy weapon selection (Deagle, LMG, Rifle, AUG, Flintlock, DB)
+[+] Ragebot settings: view, look at, stomp, enable on shot, add shooters to list, random rotation, reload before stomp, bounty target
+[+] Stomp height + stomp random offset
+[+] Spare ammo buy amount
+[+] Resolver (static + adaptive modes, refresh/forgiveness/void bonus/distance penalty)
+[+] Void + void modes (random, deep, up down, deep v2) and void spam (in/out void timings)
+[+] Bait system (presets, custom positions, follow target, bait-until-following)
+[+] Abuse spawn with extra time
+[+] Strafe modes: random, spiral variants, orbit, figure eight, zigzag, bounce (distance + speed)
+[+] Flamethrower support
+[+] Target/whitelist lists with player search, add-target keybind, clear buttons
+[+] Status display, target indicator, 3D circle, tracer (gun/humanoid/mouse origin)
+# Visuals
+[+] Player ESP: boxes (dynamic/fixed sizing), outline, gradient box fill (spin + direction + speed)
+[+] ESP text: names (username/displayname), distance format, ammo, tool
+[+] Health + armor bars with 3-stop gradient colors and outlines
+[+] Self ESP, fade out on distance, max distance
+[+] Minecraft textures + random map colors
+[+] Self visuals: custom HUD colors (energy/health/armor), auras (15 styles)
+[+] Self chams + tool chams (all materials incl. wireframe)
+[+] Desync indicator: server clone ghost, icon styles, spin easing, background
+[+] Bullet tracers with width/lifetime/outline
+[+] Crosshair: styles (cross/T-shape/dot), cursor/screen-center position, spin, pulse, reactive gap, dynamic click, animation presets, ammo indicator, hide-in-menu/cursor
+[+] Hit detect: hit sounds, hit/self notify with custom text, hit chams, hit effects (particles/blood/lightning/etc.), damage numbers (styles + colors)
+[+] Skinchanger with preview and persistent cosmetics
+[+] First-person arms, china hat
+# World
+[+] Lighting: time, brightness, exposure, sun latitude, ambient, shadows
+[+] Atmosphere + fog controls (density, decay, haze, glare, fog start/end)
+[+] Skybox presets (pastel, sunset, night, deep nebula, minecraft, space, cosmo...) + sun/moon/stars sizes and rotation
+[+] Camera FOV + view stretch
+[+] Terrain texture overrides + random map colors
+[+] Weather system (rain/sakura/etc. with intensity + colors)
+[+] Spoofers: server name, money, respect
+# Misc
+[+] Movement: fly (CFrame/velocity), jump power, walkspeed, noclip, no jump cooldown, no slow
+[+] Player: teleport to player, bring player, view player info
+[+] Emotes: built-in list + custom ID, speed trim (start/end)
+[+] Protection: anti-stomp, perfect block, no flintlock knockback, anti-RPG, shield
+[+] Fake position + void (spam, in/out void timings)
+[+] Utility: return to death position, random tool position, tool grip, one-hand gun, animation breaker/speed/jitter, redeem codes
+[+] Auto stomp with animation + delay
+[+] Mod detector (notify / kick / server hop)
+[+] Chat spy
+[+] Multigun (equip selected backpack guns, 18 weapons)
+[+] Automation: auto mask, auto armor, auto fire armor, auto food, respawn buy
+[+] Shop: category/search, buy selected, buy held ammo
+# Settings
+[+] Themes: 8 color presets + custom background/main/accent/outline/text pickers
+[+] UI font picker, watermark + keybind list (All/Active/Toggled), custom cursor toggle
+[+] Config save/load (defaults in a long list of controls), loading screen, multi-tab Obsidian UI
