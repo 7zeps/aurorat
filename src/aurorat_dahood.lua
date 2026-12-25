@@ -11,7 +11,7 @@ do
     if ok and type(Players) == "table" then
         local player = Players.LocalPlayer
         if not player then
-            local deadline = os.clock() + 5
+            local deadline = os.clock() + 2
             while not player and os.clock() < deadline do
                 pcall(function() task.wait() end)
                 player = Players.LocalPlayer
@@ -28523,7 +28523,7 @@ end
             if ae.Active then at+=au;if at>=1 then at=0;ae:ScanTables()end end
         end)
     ae.Destroy=function(au) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));if not au.Alive then return end;au:Stop();au.Alive=false end    
-    ae:Refresh()
+    task.defer(function() ae:Refresh() end)
     end
     
     do
@@ -34683,7 +34683,7 @@ local function installAuroratShootSound(api,library,connect)
         if not bag then return end
         backpack=bag
         connect(bag.DescendantAdded,observeSound)
-        if cfg.ShootSoundEnabled then scanContainer(bag)end
+        if cfg.ShootSoundEnabled then task.defer(function() scanContainer(bag)end)end
     end
     watchBackpack(backpack)
     if localPlayer then
@@ -34693,13 +34693,13 @@ local function installAuroratShootSound(api,library,connect)
     end
     local function watchCharacter(character)
         connect(character.DescendantAdded,observeSound)
-        if cfg.ShootSoundEnabled then scanContainer(character)end
+        if cfg.ShootSoundEnabled then task.defer(function() scanContainer(character)end)end
     end
     if localPlayer then
         if localPlayer.Character then watchCharacter(localPlayer.Character)end
         connect(localPlayer.CharacterAdded,watchCharacter)
     end
-    refreshAssetList(true)
+    task.defer(function() refreshAssetList(true) end)
     local elapsed=0
     connect(runService.Heartbeat,function(dt)
         if not cfg.ShootSoundEnabled then return end
@@ -35010,7 +35010,7 @@ local function installAuroratNativeBulletHider(api,tracers,cfg,connect)
             enabled=cfg.BulletTracers
             if enabled then
                 local ignored=workspace:FindFirstChild("Ignored")
-                if ignored then for _,object in ipairs(ignored:GetDescendants())do if object.Name=="BULLET_RAYS"then inspect(object)end end end
+                if ignored then task.defer(function() for _,object in ipairs(ignored:GetDescendants())do if object.Name=="BULLET_RAYS"then inspect(object)end end end)end
             else restore()end
         end
         local now=os.clock()
@@ -35066,8 +35066,8 @@ local function installAuroratClientCooldowns(api,library,connect)
     local function container(object)
         if not object or watched[object]then return end
         watched[object]=true
-        for _,value in ipairs(object:GetDescendants())do watch(value)end
         signal(object.DescendantAdded,watch)
+        task.defer(function() for _,value in ipairs(object:GetDescendants())do watch(value)end end)
     end
     signal(player.CharacterAdded,container)
     signal(player.ChildAdded,function(child)if child:IsA("Backpack")then container(child)end end)
@@ -35088,7 +35088,7 @@ local function installAuroratClientCooldowns(api,library,connect)
     local modules=storage:FindFirstChild("Modules")
     local gunHandler=modules and modules:FindFirstChild("GunHandler")
     local switchModule=gunHandler and gunHandler:FindFirstChild("SwitchCooldown")
-    if switchModule and type(hookfunction)=="function"then
+    if switchModule and type(hookfunction)=="function"then task.defer(function()
         local ok,fn=pcall(require,switchModule)
         if ok and type(fn)=="function"then
             local root=getgenv and getgenv()or _G
@@ -35104,12 +35104,13 @@ local function installAuroratClientCooldowns(api,library,connect)
             end
             if entry then entry.Active=active;controller.SwitchEntry=entry;controller.SwitchActive=active end
         end
+    end)
     end
     local core=modules and modules:FindFirstChild("Core")
     local indicators=core and core:FindFirstChild("IndicatorsController")
     local cooldown=indicators and indicators:FindFirstChild("Cooldown")
     local indicator,originalSet,desiredIndicator
-    if cooldown then
+    if cooldown then task.defer(function()
         local ok,module=pcall(require,cooldown)
         if ok and type(module)=="table"and type(module.setEnabled)=="function"then
             indicator=module;originalSet=module.setEnabled;desiredIndicator=true
@@ -35124,6 +35125,7 @@ local function installAuroratClientCooldowns(api,library,connect)
             end
             module.setEnabled=controller.IndicatorWrapper
         end
+    end)
     end
     function controller:Refresh()
         for value,row in pairs(self.Values)do applyValue(value,row)end
