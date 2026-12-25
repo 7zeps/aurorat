@@ -21728,9 +21728,12 @@ end
             ab[fc[1]]=Color3.new(1,1,1)
             fillToggle:AddColorPicker(L(fc[1]),{Default=Color3.new(1,1,1),Title=fc[2],Callback=function(Z) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[fc[1]]=Z end})
         end
-        N(W,"FOVFillSpeed","spin fill speed",45,0,360,0,"°/s")
+        local fillOptions: any=W:AddDependencyBox()
+        N(fillOptions,"FOVFillTransparency","fill transparency",45,0,100,0,"%")
+        N(fillOptions,"FOVFillSpeed","spin fill speed",45,0,360,0,"°/s")
         ab.FOVFillDirection="clockwise"
-        W:AddDropdown("V3FOVFillDirection",{Text="spin direction",Values={"clockwise","counter clockwise"},Default="clockwise",Callback=function(v)ab.FOVFillDirection=v end})
+        fillOptions:AddDropdown("V3FOVFillDirection",{Text="spin direction",Values={"clockwise","counter clockwise"},Default="clockwise",Callback=function(v)ab.FOVFillDirection=v end})
+        fillOptions:SetupDependencies({{fillToggle,true}})
         W:SetupDependencies({{V,true}})
         M(U,"ClosestPart","closest part")
         M(U,"MatchYAxis","match y axis")
@@ -21754,9 +21757,11 @@ end
             ab[fc[1]]=Color3.new(1,1,1)
             aimFillToggle:AddColorPicker(L(fc[1]),{Default=Color3.new(1,1,1),Title=fc[2],Callback=function(ae) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[fc[1]]=ae end})
         end
-        N(ac,"AimFOVFillSpeed","spin fill speed",45,0,360,0,"°/s")
+        local aimFillOptions: any=ac:AddDependencyBox()
+        N(aimFillOptions,"AimFOVFillSpeed","spin fill speed",45,0,360,0,"°/s")
         ab.AimFOVFillDirection="clockwise"
-        ac:AddDropdown("V3AimFOVFillDirection",{Text="spin direction",Values={"clockwise","counter clockwise"},Default="clockwise",Callback=function(v)ab.AimFOVFillDirection=v end})
+        aimFillOptions:AddDropdown("V3AimFOVFillDirection",{Text="spin direction",Values={"clockwise","counter clockwise"},Default="clockwise",Callback=function(v)ab.AimFOVFillDirection=v end})
+        aimFillOptions:SetupDependencies({{aimFillToggle,true}})
         ac:SetupDependencies({{_ph8,true}})
         N(Z,"AimRadius","radius",100,1,1000,0,"px")
         N(Z,"AimSmoothness","smoothness",10,1,100,0,"%")
@@ -23661,7 +23666,8 @@ end
                     local fill=aH=="silent" and ab.FOVFillEnabled or aH=="aim" and ab.AimFOVFillEnabled
                     local fillSeq=aH=="aim" and afSeq or fSeq
                     aI.Frame.BackgroundColor3=aH=="aim" and g1 or f1
-                    aI.Frame.BackgroundTransparency=fill and .45 or 1
+                    local fillTransparency=aH=="silent" and math.clamp((tonumber(ab.FOVFillTransparency)or 45)/100,0,1) or .45
+                    aI.Frame.BackgroundTransparency=fill and fillTransparency or 1
                     if aI.FillGradient then
                         aI.FillGradient.Enabled=fill==true
                         if fillSeq and aI.FillSequence~=fillSeq then aI.FillGradient.Color=fillSeq;aI.FillSequence=fillSeq end
