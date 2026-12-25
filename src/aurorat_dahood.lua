@@ -19024,7 +19024,7 @@ return Library
             and D.Y>=E.Y and D.Y<=E.Y+F.Y
     end
     
-    local B: any = x:CreateWindow({Title = "aurorat", Footer = "da hood - v1.0.0", Center = true, AutoShow = true, Size = UDim2.fromOffset(620, 620)})
+    local B: any = x:CreateWindow({Title = "aurorat", Footer = "da hood - v1.0.3", Center = true, AutoShow = true, Size = UDim2.fromOffset(620, 620)})
     c.Window = B
     local C: any = {
         Main = B:AddTab("Main", "house"),
@@ -24139,7 +24139,7 @@ end
                 ao.CompletedPurchases=0
                 local bt,bu=xpcall(function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));
                     if not V or not V.Parent then return end
-                    T.MaxActivationDistance=math.max(((W) :: any),32)
+                    
                     for X=1,N do
                         if not c.Alive or not am.AutoBuyAmmo or bm()~=K or not S.Parent then break end
                         local _unused13,Z=ao:GetAmmo(K)
@@ -24160,7 +24160,7 @@ end
                             local _unused14,bA=ao:GetAmmo(K)
                             if bA and bA>Z then by=true;break end
                             local bB=bv and bu and tonumber(bu.Value) and tonumber(bu.Value)<bv
-                            if not bB and os.clock()-bx>=0.18 then
+                            if not bB and os.clock()-bx>=0.1 then
                                 ao.FirstBuyClickAt=ao.FirstBuyClickAt or os.clock()
                                 fireclickdetector(T)
                                 bx=os.clock()
@@ -24177,7 +24177,7 @@ end
                         ao.CompletedPurchases+=1
                     end
                 end,debug.traceback)
-                pcall(function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));T.MaxActivationDistance=W end)
+                
                 pcall(O.sync_desync)
                 ao.Buying=false
                 ao.BuyTool=nil
@@ -25373,7 +25373,7 @@ end
                             if not aP()then break end
                             local _unused19,a3
                             if aE and c.Combat then _unused19,a3=c.Combat:GetAmmo(aE)end
-                            local a4=aU and aL and tonumber(aL.Value)and tonumber(aL.Value)<aU
+                            local a4=aU and aL and tonumber(aL.Value);a4=type(a4)=="number" and a4<aU
                             if a4 and not a1 then
                                 a1=true
                                 if aG and aG.OnPaid then aG.OnPaid()end
@@ -25381,8 +25381,8 @@ end
                             local a5=aG and aG.Confirmed and aG.Confirmed()
                             if aG and aG.Confirmed then aZ=not not a5 else aZ=not not(a4 or a3 and aW and a3>aW)end
                             if aZ then break end
-                            c.Desync.move_desync(aM.Part.CFrame+Vector3.new(0,-4,0))
                             if not a1 and os.clock()-aY>=.1 then
+                                c.Desync.move_desync(aM.Part.CFrame+Vector3.new(0,-4,0))
                                 aY=os.clock()
                                 if c.Combat then c.Combat.FirstBuyClickAt=c.Combat.FirstBuyClickAt or aY end
                                 fireclickdetector(aM.Detector)
@@ -25649,12 +25649,12 @@ do
             local purchase: any=self.Purchase
             if not purchase.Policy.Allowed()then self:CancelPurchase()
             elseif (api :: any).Shop.Busy then return
-            else self.Purchase=nil;self["Next"..purchase.Kind]=now+((api :: any).Shop.Completed>0 and .4 or 2)end
+            else self.Purchase=nil;self["Next"..purchase.Kind]=now+((api :: any).Shop.Completed>0 and .15 or 1)end
         end
         if not self:Ready()then self:RestoreTool();return end
         if self.Equip and self.Equip.Kind=="Food"then self:StepFood(now);return end
         if self.Equip and(not cfg.AutoMask or self:IsMasked()or now-self.Equip.Started>=4 or cfg.MaskType~=self.Equip.Selected)then
-            local success=self:IsMasked();self:RestoreTool();self.NextMask=now+(success and .4 or 3)
+            local success=self:IsMasked();self:RestoreTool();self.NextMask=now+(success and .15 or 3)
         end
         if (api :: any).Shop.Busy or api.Combat and api.Combat.Buying then return end
         if (self :: any):StepFood(now)then return end
@@ -25704,7 +25704,7 @@ do
     local elapsed=0
     connect((game :: any):GetService("RunService").Heartbeat,function(dt)
         if not automation.Alive or not(cfg.AutoArmor or cfg.AutoFireArmor or cfg.AutoMask or cfg.AutoFood or automation.Purchase or automation.Equip or automation.FoodAuroratFrame)then return end
-        elapsed+=dt;if elapsed<.1 then return end;elapsed=0
+        elapsed+=dt;if elapsed<.05 then return end;elapsed=0
         automation:Step(os.clock())
     end)
     function automation:Destroy()
@@ -25800,7 +25800,7 @@ end
         local ak=0
         h((game :: any):GetService("RunService").Heartbeat,function() LPH_ATTRIBUTES(VM(NONE));
             if not ae.Alive or os.clock()<ak then return end
-            ak=os.clock()+.1;ae:Step()
+            ak=os.clock()+.05;ae:Step()
         end)
     ae.Destroy=function(am) LPH_ATTRIBUTES(VM(NONE));am.Alive=false;am:Cancel()end    
     ae:Refresh()
