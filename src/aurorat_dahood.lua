@@ -18337,7 +18337,18 @@ do
         end))
     end
 
-    function Library:LoadAutoload() end
+    function Library:LoadAutoload()
+        local manager = self.AuroratSaveManager
+        if not manager then
+            local _, created = self:_CreateAuroratManagers()
+            manager = created
+        end
+        if not (manager and manager.LoadAutoloadConfig) then return false end
+        local ok, loaded = pcall(manager.LoadAutoloadConfig, manager)
+        if not ok or not loaded then return false end
+        if type(self.UpdateDependencyBoxes) == "function" then pcall(self.UpdateDependencyBoxes, self) end
+        return true
+    end
 
     local nativeSetFont = Library.SetFont
     function Library:SetFont(spec, persist)
@@ -18482,52 +18493,391 @@ local SaveManager = {}
 SaveManager.Folder = "AuroratSettings"
 SaveManager.Ignore = {}
 SaveManager.Library = nil
+SaveManager.ConfigList = {}
+SaveManager._knownConfigs = {}
+local function sanitizeName(name)
+	name = tostring(name or ""):match("^%s*(.-)%s*$") or ""
+	if name == "" then return nil end
+	name = name:gsub("[\\/:*?\"<>|%c]", "_")
+	if name == "" or name:gsub("_", "") == "" then return nil end
+	return name
+end
+local function ensureFolder(path)
+	if type(makefolder) ~= "function" or type(isfolder) ~= "function" then return end
+	local current = ""
+	for part in string.gmatch(path, "[^/]+") do
+		if current == "" then current = part else current = current .. "/" .. part end
+		if not isfolder(current) then pcall(makefolder, current) end
+	end
+end
+local function resolveInstance(path)
+	local current = game
+	for part in string.gmatch(path, "([^%.]+)") do
+		current = current:FindFirstChild(part)
+		if not current then return nil end
+	end
+	return current
+end
+local function encodeValue(value, seen)
+	local kind = typeof(value)
+	if kind == "nil" then return nil end
+	if kind == "boolean" or kind == "string" then return value end
+	if kind == "number" then
+		if value ~= value then return { __cfg = "number", v = "nan" } end
+		if value == math.huge then return { __cfg = "number", v = "inf" } end
+		if value == -math.huge then return { __cfg = "number", v = "-inf" } end
+		return value
+	end
+	if kind == "Color3" then return { __cfg = "Color3", r = value.R, g = value.G, b = value.B } end
+	if kind == "Vector2" then return { __cfg = "Vector2", x = value.X, y = value.Y } end
+	if kind == "Vector3" then return { __cfg = "Vector3", x = value.X, y = value.Y, z = value.Z } end
+	if kind == "UDim" then return { __cfg = "UDim", s = value.Scale, o = value.Offset } end
+	if kind == "UDim2" then return { __cfg = "UDim2", xs = value.X.Scale, xo = value.X.Offset, ys = value.Y.Scale, yo = value.Y.Offset } end
+	if kind == "NumberRange" then return { __cfg = "NumberRange", min = value.Min, max = value.Max } end
+	if kind == "Rect" then return { __cfg = "Rect", minx = value.Min.X, miny = value.Min.Y, maxx = value.Max.X, maxy = value.Max.Y } end
+	if kind == "CFrame" then return { __cfg = "CFrame", c = { value:GetComponents() } } end
+	if kind == "BrickColor" then return { __cfg = "BrickColor", name = value.Name } end
+	if kind == "EnumItem" then
+		local enumName = ""
+		pcall(function() enumName = tostring(value.EnumType):gsub("^Enum%.", "") end)
+		return { __cfg = "EnumItem", enum = enumName, name = value.Name }
+	end
+	if kind == "Instance" then
+		local path = ""
+		local okPath = pcall(function() path = value:GetFullName() end)
+		if okPath and path ~= "" then return { __cfg = "Instance", path = path } end
+		return { __cfg = "nil" }
+	end
+	if kind == "ColorSequence" then
+		local keys = {}
+		for _, keypoint in ipairs(value.Keypoints) do
+			keys[#keys + 1] = { t = keypoint.Time, c = encodeValue(keypoint.Value, seen) }
+		end
+		return { __cfg = "ColorSequence", k = keys }
+	end
+	if kind == "NumberSequence" then
+		local keys = {}
+		for _, keypoint in ipairs(value.Keypoints) do
+			keys[#keys + 1] = { t = keypoint.Time, v = keypoint.Value, e = keypoint.Envelope }
+		end
+		return { __cfg = "NumberSequence", k = keys }
+	end
+	if kind == "Font" then
+		return { __cfg = "Font", family = value.Family, weight = encodeValue(value.Weight, seen), style = encodeValue(value.Style, seen) }
+	end
+	if kind == "table" then
+		if seen[value] then return { __cfg = "nil" } end
+		seen[value] = true
+		local entries = {}
+		for k, v in pairs(value) do
+			local ek = encodeValue(k, seen)
+			local ev = encodeValue(v, seen)
+			if ek ~= nil and ev ~= nil then entries[#entries + 1] = { ek, ev } end
+		end
+		seen[value] = nil
+		return { __cfg = "table", e = entries }
+	end
+	return { __cfg = "nil" }
+end
+local function decodeValue(value)
+	if type(value) ~= "table" then return value end
+	local tag = rawget(value, "__cfg")
+	if tag == nil then
+		local out = {}
+		for k, v in pairs(value) do
+			local dk, dv = decodeValue(k), decodeValue(v)
+			if dk ~= nil and dv ~= nil then out[dk] = dv end
+		end
+		return out
+	end
+	if tag == "nil" or tag == "unsupported" then return nil end
+	if tag == "number" then
+		if value.v == "nan" then return 0 / 0 end
+		if value.v == "inf" then return math.huge end
+		if value.v == "-inf" then return -math.huge end
+		return tonumber(value.v)
+	end
+	if tag == "Color3" then return Color3.new(value.r, value.g, value.b) end
+	if tag == "Vector2" then return Vector2.new(value.x, value.y) end
+	if tag == "Vector3" then return Vector3.new(value.x, value.y, value.z) end
+	if tag == "UDim" then return UDim.new(value.s, value.o) end
+	if tag == "UDim2" then return UDim2.new(value.xs, value.xo, value.ys, value.yo) end
+	if tag == "NumberRange" then return NumberRange.new(value.min, value.max) end
+	if tag == "Rect" then return Rect.new(value.minx, value.miny, value.maxx, value.maxy) end
+	if tag == "CFrame" then
+		local ok, result = pcall(function() return CFrame.new(table.unpack(value.c or {})) end)
+		return ok and result or nil
+	end
+	if tag == "BrickColor" then
+		local ok, result = pcall(BrickColor.new, tostring(value.name))
+		return ok and result or nil
+	end
+	if tag == "EnumItem" then
+		local enumName, itemName = tostring(value.enum or ""), tostring(value.name or "")
+		if enumName ~= "" and itemName ~= "" then
+			local ok, enum = pcall(function() return Enum[enumName] end)
+			if ok and enum then
+				local ok2, item = pcall(function() return enum[itemName] end)
+				if ok2 then return item end
+			end
+		end
+		return nil
+	end
+	if tag == "Instance" then
+		local ok, result = pcall(resolveInstance, tostring(value.path or ""))
+		return ok and result or nil
+	end
+	if tag == "ColorSequence" then
+		local points = {}
+		for _, keypoint in ipairs(value.k or {}) do
+			local color = decodeValue(keypoint.c)
+			if color then points[#points + 1] = ColorSequenceKeypoint.new(keypoint.t, color) end
+		end
+		if #points == 0 then return nil end
+		local ok, result = pcall(ColorSequence.new, points)
+		return ok and result or nil
+	end
+	if tag == "NumberSequence" then
+		local points = {}
+		for _, keypoint in ipairs(value.k or {}) do
+			points[#points + 1] = NumberSequenceKeypoint.new(keypoint.t, keypoint.v, keypoint.e)
+		end
+		if #points == 0 then return nil end
+		local ok, result = pcall(NumberSequence.new, points)
+		return ok and result or nil
+	end
+	if tag == "Font" then
+		local weight, style = decodeValue(value.weight), decodeValue(value.style)
+		local ok, result = pcall(Font.new, value.family, weight, style)
+		return ok and result or nil
+	end
+	if tag == "table" then
+		local out = {}
+		for _, entry in ipairs(value.e or {}) do
+			local dk, dv = decodeValue(entry[1]), decodeValue(entry[2])
+			if dk ~= nil and dv ~= nil then out[dk] = dv end
+		end
+		return out
+	end
+	return nil
+end
 function SaveManager:SetLibrary(lib) self.Library = lib end
 function SaveManager:SetFolder(folder) self.Folder = folder end
 function SaveManager:IgnoreThemeSettings() end
-function SaveManager:SetIgnoreIndexes(list) for _, id in ipairs(list) do self.Ignore[id] = true end end
+function SaveManager:SetIgnoreIndexes(list) for _, id in ipairs(list or {}) do self.Ignore[id] = true end end
 function SaveManager:BuildFolderTree()
-	if type(makefolder) == "function" and type(isfolder) == "function" then
-		if not isfolder(self.Folder) then makefolder(self.Folder) end
-		if not isfolder(self.Folder .. "/settings") then makefolder(self.Folder .. "/settings") end
+	ensureFolder(self.Folder)
+	ensureFolder(self.Folder .. "/settings")
+end
+function SaveManager:SetAutoload(name)
+	name = sanitizeName(name)
+	if not name then return false end
+	self:BuildFolderTree()
+	return pcall(writefile, self.Folder .. "/autoload.txt", name)
+end
+function SaveManager:RefreshConfigList()
+	self:BuildFolderTree()
+	local names, seen = {}, {}
+	local folder = self.Folder .. "/settings"
+	if type(listfiles) == "function" then
+		local ok, files = pcall(listfiles, folder)
+		if ok and type(files) == "table" then
+			for _, file in ipairs(files) do
+				local name = tostring(file):match("([^/\\]+)%.json$")
+				if name and name ~= "" and not seen[name] then seen[name] = true; names[#names + 1] = name end
+			end
+		end
 	end
+	for name in pairs(self._knownConfigs or {}) do
+		if name ~= "" and not seen[name] then seen[name] = true; names[#names + 1] = name end
+	end
+	table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
+	self.ConfigList = names
+	local dropdown = self.ConfigDropdown
+	if dropdown then
+		pcall(function() dropdown:SetValues(names) end)
+		local target = self.ActiveConfig
+		if not target or not seen[target] then target = names[1] end
+		if target then pcall(function() dropdown:SetValue(target) end)
+		else pcall(function() dropdown:SetValue(nil) end) end
+	end
+	return names
 end
 function SaveManager:BuildConfigSection(tab)
 	local box = tab:AddRightGroupbox("Configuration")
-	box:AddInput("SaveManager_ConfigName", {Text = "config name", Default = ""})
-	box:AddButton({Text = "Save", Func = function() self:Save(self.Library.Options.SaveManager_ConfigName.Value) end})
-	box:AddDropdown("SaveManager_ConfigList", {Values = {}, Default = "", Multi = false})
-	box:AddButton({Text = "Load", Func = function() self:Load(self.Library.Options.SaveManager_ConfigList.Value) end})
+	box:AddInput("SaveManager_ConfigName", { Text = "config name", Default = self.ActiveConfig or "" })
+	box:AddButton({ Text = "Save", Func = function()
+		local saved, err = self:Save(self.Library.Options.SaveManager_ConfigName.Value)
+		self:RefreshConfigList()
+		if saved and self.ActiveConfig and self.ConfigDropdown then pcall(function() self.ConfigDropdown:SetValue(self.ActiveConfig) end) end
+		if self.Library.Notify then pcall(function() self.Library:Notify(saved and ("Saved config \"" .. (self.ActiveConfig or "") .. "\"") or ("Failed to save config" .. (err and (": " .. tostring(err)) or "")), 4) end) end
+	end })
+	local dropdown = box:AddDropdown("SaveManager_ConfigList", { Values = {}, Default = "", Multi = false })
+	self.ConfigDropdown = dropdown
+	box:AddButton({ Text = "Load", Func = function()
+		local option = self.Library.Options.SaveManager_ConfigList
+		local name = option and option.Value or self.ActiveConfig
+		local ok = self:Load(name)
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and ("Loaded config \"" .. tostring(name) .. "\"") or ("Failed to load config \"" .. tostring(name) .. "\""), 4) end) end
+	end })
+	box:AddButton({ Text = "Autoload", Func = function()
+		local option = self.Library.Options.SaveManager_ConfigList
+		local name = sanitizeName(option and option.Value or self.ActiveConfig)
+		local ok = name and self:SetAutoload(name)
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and ("Autoload set to \"" .. name .. "\"") or "No config selected to autoload", 4) end) end
+	end })
+	box:AddButton({ Text = "Delete", Func = function()
+		local option = self.Library.Options.SaveManager_ConfigList
+		local name = sanitizeName(option and option.Value or self.ActiveConfig)
+		local ok = false
+		if name and type(delfile) == "function" then ok = pcall(function() delfile(self.Folder .. "/settings/" .. name .. ".json") end) end
+		if name then self._knownConfigs[name] = nil end
+		self:RefreshConfigList()
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and ("Deleted config \"" .. tostring(name) .. "\"") or ("Failed to delete config \"" .. tostring(name) .. "\""), 4) end) end
+	end })
+	self:RefreshConfigList()
+	if self.ActiveConfig and dropdown then pcall(function() dropdown:SetValue(self.ActiveConfig) end) end
 	return box
 end
+function SaveManager:ApplyOption(opt, raw)
+	if not opt then return end
+	if opt.Type == "KeyPicker" then
+		local value
+		if type(raw) == "table" and raw.__cfg == "keypicker" then
+			value = { decodeValue(raw.key), raw.mode, decodeValue(raw.modifiers) }
+		else
+			local decoded = decodeValue(raw)
+			if typeof(decoded) == "EnumItem" then decoded = { decoded.Name }
+			elseif type(decoded) == "string" then decoded = { decoded }
+			elseif type(decoded) ~= "table" then decoded = { "None" } end
+			value = decoded
+		end
+		if opt.SetValue then pcall(opt.SetValue, opt, value) end
+		return
+	end
+	if opt.Type == "ColorPicker" then
+		local color, transparency
+		if type(raw) == "table" and raw.__cfg == "colorpicker" then
+			color = decodeValue(raw.color)
+			transparency = tonumber(raw.transparency) or 0
+		else
+			color = decodeValue(raw)
+		end
+		if color ~= nil and opt.SetValue then pcall(opt.SetValue, opt, color, transparency or 0) end
+		return
+	end
+	local value = decodeValue(raw)
+	if value == nil then return end
+	if opt.Type == "Input" and typeof(value) ~= "string" then value = tostring(value) end
+	if opt.SetValue then pcall(opt.SetValue, opt, value) end
+end
 function SaveManager:Save(name)
-	if not name or name == "" then name = "default" end
-	local data = {objects = {}}
+	name = sanitizeName(name)
+	if not name then name = sanitizeName(self.ActiveConfig) or "default" end
+	self:BuildFolderTree()
+	local data = { version = 2, objects = {}, custom = {} }
 	for id, opt in pairs(self.Library.Options or {}) do
-		if not self.Ignore[id] and opt.Value ~= nil then
-			data.objects[id] = opt.Value
+		if not self.Ignore[id] and not opt.IgnoreConfig and type(id) == "string" and not string.match(id, "^SaveManager_") and opt.Value ~= nil then
+			local encoded
+			if opt.Type == "KeyPicker" then
+				encoded = { __cfg = "keypicker", key = opt.Value, mode = opt.Mode, modifiers = encodeValue(opt.Modifiers or {}, {}) }
+			elseif opt.Type == "ColorPicker" then
+				encoded = { __cfg = "colorpicker", color = encodeValue(opt.Value, {}), transparency = tonumber(opt.Transparency) or 0 }
+			else
+				encoded = encodeValue(opt.Value, {})
+			end
+			if encoded ~= nil then data.objects[id] = encoded end
 		end
 	end
 	for id, opt in pairs(self.Library.Toggles or {}) do
-		data.objects[id] = opt.Value
+		if not self.Ignore[id] and not opt.IgnoreConfig and type(id) == "string" and not string.match(id, "^SaveManager_") and opt.Value ~= nil then
+			local encoded = encodeValue(opt.Value, {})
+			if encoded ~= nil then data.objects[id] = encoded end
+		end
 	end
-	local ok = pcall(function()
-		writefile(self.Folder .. "/settings/" .. name .. ".json", httpService:JSONEncode(data))
-	end)
-	return ok
-end
-function SaveManager:Load(name)
-	local ok, data = pcall(function()
-		return httpService:JSONDecode(readfile(self.Folder .. "/settings/" .. name .. ".json"))
-	end)
-	if not ok or type(data) ~= "table" then return false end
-	for id, value in pairs(data.objects or {}) do
-		local opt = self.Library.Options[id] or self.Library.Toggles[id]
-		if opt and opt.SetValue then pcall(opt.SetValue, opt, value) end
+	for key, provider in pairs(self.Library._configProviders or {}) do
+		if type(provider) == "table" and type(provider.get) == "function" then
+			local okGet, value = pcall(provider.get)
+			if okGet and value ~= nil then
+				local encoded = encodeValue(value, {})
+				if encoded ~= nil then data.custom[key] = encoded end
+			end
+		end
 	end
+	local okJson, payload = pcall(function() return httpService:JSONEncode(data) end)
+	if not okJson then return false, tostring(payload) end
+	local path = self.Folder .. "/settings/" .. name .. ".json"
+	local okWrite, writeErr = pcall(writefile, path, payload)
+	if not okWrite then return false, tostring(writeErr) end
+	self._knownConfigs[name] = true
+	self.ActiveConfig = name
+	pcall(function() self:SetAutoload(name) end)
+	self:RefreshConfigList()
 	return true
 end
-function SaveManager:LoadAutoloadConfig() end
+function SaveManager:Load(name)
+	self:BuildFolderTree()
+	name = sanitizeName(name)
+	if not name then
+		self:RefreshConfigList()
+		name = sanitizeName(self.ActiveConfig) or sanitizeName(self.ConfigList[1])
+	end
+	if not name then return false end
+	local path = self.Folder .. "/settings/" .. name .. ".json"
+	local ok, data = pcall(function()
+		return httpService:JSONDecode(readfile(path))
+	end)
+	if not ok or type(data) ~= "table" then
+		self:RefreshConfigList()
+		return false
+	end
+	for id, raw in pairs(type(data.objects) == "table" and data.objects or {}) do
+		local opt = self.Library.Options[id] or self.Library.Toggles[id]
+		if opt then self:ApplyOption(opt, raw) end
+	end
+	for key, raw in pairs(type(data.custom) == "table" and data.custom or {}) do
+		local provider = self.Library._configProviders and self.Library._configProviders[key]
+		if type(provider) == "table" and type(provider.apply) == "function" then
+			local value = decodeValue(raw)
+			pcall(function()
+				if type(self.Library.SafeCallback) == "function" then
+					self.Library:SafeCallback(provider.apply, value)
+				else
+					provider.apply(value)
+				end
+			end)
+		end
+	end
+	self.ActiveConfig = name
+	if type(self.Library.UpdateDependencyBoxes) == "function" then pcall(self.Library.UpdateDependencyBoxes, self.Library) end
+	pcall(function() self:SetAutoload(name) end)
+	self:RefreshConfigList()
+	return true
+end
+function SaveManager:LoadAutoloadConfig()
+	self:BuildFolderTree()
+	local name
+	if type(readfile) == "function" then
+		local ok, content = pcall(readfile, self.Folder .. "/autoload.txt")
+		if ok and type(content) == "string" then
+			name = sanitizeName(content)
+		end
+	end
+	if not name then
+		local names = self:RefreshConfigList()
+		if self.ActiveConfig and table.find(names, self.ActiveConfig) then
+			name = self.ActiveConfig
+		elseif table.find(names, "autoload") then
+			name = "autoload"
+		elseif table.find(names, "default") then
+			name = "default"
+		elseif names[1] then
+			name = names[1]
+		end
+	end
+	if not name then return false end
+	return self:Load(name)
+end
 return SaveManager
 ]====]
 
@@ -18540,43 +18890,16 @@ return SaveManager
         pcall(function() themes:SetFolder("aurorat") end)
         pcall(function() manager:SetFolder("aurorat/" .. (self.Profile or "dahood_v3")) end)
         manager:SetIgnoreIndexes({ "AuroratWatermark", "AuroratKeybindList", "AuroratKeybindMode", "AuroratUIFont" })
-        local nativeSave, nativeLoad = manager.Save, manager.Load
+        manager:BuildFolderTree()
+        local nativeSave = manager.Save
         function manager:Save(name)
             for id, option in pairs(Library.Options or {}) do if option.IgnoreConfig then self.Ignore[id] = true end end
             for id, toggle in pairs(Library.Toggles or {}) do if toggle.IgnoreConfig then self.Ignore[id] = true end end
-            local success, message = nativeSave(self, name)
-            if not success then return success, message end
-            local path = self.Folder .. "/settings/" .. name .. ".json"
-            local http = game:GetService("HttpService")
-            local okp, data = pcall(function() return http:JSONDecode(readfile(path)) end)
-            if okp and type(data) == "table" then
-                data.custom = {}
-                for key, provider in pairs(Library._configProviders or {}) do
-                    local ok, value = pcall(provider.get)
-                    if ok and value ~= nil then data.custom[key] = value end
-                end
-                pcall(writefile, path, http:JSONEncode(data))
-            end
-            return true
-        end
-        function manager:Load(name)
-            local success, message = nativeLoad(self, name)
-            if not success then return success, message end
-            local path = self.Folder .. "/settings/" .. name .. ".json"
-            local okd, data = pcall(function()
-                return game:GetService("HttpService"):JSONDecode(readfile(path))
-            end)
-            if okd and type(data) == "table" then
-                for key, value in pairs(data.custom or {}) do
-                    local provider = Library._configProviders[key]
-                    if provider and type(provider.apply) == "function" then Library:SafeCallback(provider.apply, value) end
-                end
-            end
-            Library:UpdateDependencyBoxes()
-            return true
+            return nativeSave(self, name)
         end
         self.AuroratThemeManager = themes
         self.AuroratSaveManager = manager
+        self.SaveManager = manager
         return themes, manager
     end
 
@@ -22637,7 +22960,7 @@ _updateBaitPosInputs()
         au:AddButton("test hit chams",function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));if c.HitDetect then c.HitDetect:Chams((game :: any):GetService("Players").LocalPlayer,true)end end)
         local av,aw: any=ae(ac,"HitEffects","hit effects");ai(av,"EffectColor")
         ab.EffectType="particle"
-        aw:AddDropdown("V3Hit_EffectType",{Text="effect",Values={"particle","blood","light","lightning","blackflash","gravity","meteor","spark","smoke","shockwave","hearts","nova","slash","rings"},Default=1,Callback=function(ax) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab.EffectType=ax end})
+        aw:AddDropdown("V3Hit_EffectType",{Text="effect",Values={"particle","blood","light","lightning","blackflash","gravity","meteor","spark","smoke","shockwave","hearts","nova","slash","rings","slashes","explosion","bubble","clone","Sun Rays","Tornado","Stars","Dots","Blades","Emission","Plasma","Ring","Aura","Petals","Thunder","Ripple","Wind","Portal","Filled Circle","Lightning","Spiral","Cyclone","Confetti","Electricity","Zap"},Default=1,Callback=function(ax) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab.EffectType=ax;if c.HitDetect and c.HitDetect.Refresh then (c.HitDetect :: any):Refresh()end end})
         aw:AddButton("test hit effects",function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));if c.HitDetect then c.HitDetect:Effect((game :: any):GetService("Players").LocalPlayer,true)end end)
         local ax,ay: any=ae(ac,"DamageNumbers","damage numbers");ai(ax,"NumberColor")
         ab.NumberStyle="default"
@@ -32221,6 +32544,9 @@ end
 local function installAuroratDamageNumbers(hit,cfg,library2,gui)
     local serial=0
     local function style()
+        local effect=cfg.EffectType
+        if effect=="fortnite damage"then return "fortnite"end
+        if effect=="phantom forces"then return "phantom forces"end
         local value=cfg.NumberStyle
         return(value=="fortnite"or value=="phantom forces")and value or "default"
     end
@@ -32411,23 +32737,230 @@ local function stepAuroratHitEffectFade(row,progress)
     end
 end
 
-    aq.Effect=function(aB, aC, aD) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
-    if not(aD or ao.HitEffects)or not aC or not aC.Character then return end
-            local aE=aC.Character:FindFirstChild("HumanoidRootPart")or aC.Character:FindFirstChild("Head");if not aE then return end
-            local aF=0;for aG,aH in ipairs(aB.Transient)do if aH.Kind=="effect"then aF+=1 end end
-            if aF>=8 then return end
-            ah();ai()
-            local aG=ae[ao.EffectType];if not aG then return end
-            local aH=aG:Clone();aH.Name="aurorat hit effect"
-            local aI={}
-            for aJ,aK in ipairs(aH:GetDescendants())do
-                if aK:IsA("ParticleEmitter")then aK.Enabled=false;aK.Color=ColorSequence.new(ao.EffectColor);aI[#aI+1]=aK
-                elseif aK:IsA("Beam")or aK:IsA("Trail")then aK.Color=ColorSequence.new(ao.EffectColor)end
+    local auroratPackTextures={dot="rbxassetid://7216849075",spark="rbxassetid://11995504618",slash="rbxassetid://271370648",burst="rbxassetid://15446757636",smoke="rbxassetid://16722791958"}
+    local auroratPackDefinitions={
+        ["Sun Rays"]={tex=auroratPackTextures.burst,life={.3,.55},speed={0,3},spread=360,size={{0,10},{.3,18},{1,0}},trans={{0,0},{.7,.4},{1,1}},count=20,rot={-180,180},rotspeed={120,260}},
+        ["Tornado"]={tex=auroratPackTextures.smoke,light=.4,life={.5,.9},speed={2,8},spread={40,40},accel=Vector3.new(0,18,0),drag=1.2,size={{0,2},{.5,5},{1,8}},trans={{0,.25},{.6,.55},{1,1}},count=34,rotspeed={180,360}},
+        ["Stars"]={tex=auroratPackTextures.dot,life={.5,.8},speed={4,14},spread=360,size={{0,0},{.15,4},{.6,4},{1,0}},trans={{0,0},{.2,0},{.75,.2},{1,1}},count=18,rotspeed={40,120}},
+        ["Dots"]={tex=auroratPackTextures.dot,life={.3,.55},speed={8,22},spread=360,size={{0,3},{1,0}},trans={{0,0},{1,1}},count=24},
+        ["Blades"]={tex=auroratPackTextures.slash,life={.35,.6},speed={10,26},spread=360,size={{0,5},{.5,9},{1,0}},trans={{0,0},{.7,.2},{1,1}},count=16,rotspeed={-360,360}},
+        ["Emission"]={tex=auroratPackTextures.spark,life={.3,.55},speed={6,18},spread=360,size={{0,4},{1,0}},trans={{0,0},{1,1}},count=26},
+        ["Plasma"]={tex=auroratPackTextures.dot,life={.4,.7},speed={2,8},spread=360,size={{0,5},{.5,10},{1,0}},trans={{0,.1},{.6,.35},{1,1}},count=18,rotspeed={-120,120}},
+        ["Ring"]={tex=auroratPackTextures.spark,life={.35,.45},speed={0,0},spread=0,size={{0,2},{.7,22},{1,26}},trans={{0,.1},{.5,0},{1,1}},count=8},
+        ["Aura"]={tex=auroratPackTextures.dot,life={.6,1},speed={1,4},spread=140,accel=Vector3.new(0,3,0),size={{0,3},{.5,7},{1,0}},trans={{0,.2},{.4,0},{1,1}},count=26},
+        ["Petals"]={tex=auroratPackTextures.dot,light=.3,life={.7,1.1},speed={3,9},spread=180,accel=Vector3.new(0,-10,0),drag=1.4,size={{0,4},{.5,6},{1,0}},trans={{0,0},{.7,.3},{1,1}},count=22,rotspeed={-160,160}},
+        ["Thunder"]={tex=auroratPackTextures.spark,life={.25,.45},speed={12,28},spread=70,size={{0,6},{1,0}},trans={{0,0},{1,1}},count=18},
+        ["Ripple"]={tex=auroratPackTextures.spark,life={.45,.6},speed={0,0},spread=0,size={{0,3},{1,16}},trans={{0,.35},{.4,.1},{1,1}},count=6},
+        ["Wind"]={tex=auroratPackTextures.slash,light=.5,life={.35,.6},speed={12,22},spread={30,30},drag=.6,size={{0,3},{.5,7},{1,0}},trans={{0,.3},{.5,.1},{1,1}},count=16,rot={-20,20},rotspeed={-20,20}},
+        ["Portal"]={tex=auroratPackTextures.dot,life={.5,.8},speed={1,5},spread=360,accel=Vector3.new(0,4,0),size={{0,3},{.5,8},{1,0}},trans={{0,.15},{.5,0},{1,1}},count=30,rotspeed={120,320}},
+        ["Filled Circle"]={tex=auroratPackTextures.dot,life={.3,.4},speed={0,0},spread=0,size={{0,4},{.6,20},{1,24}},trans={{0,.2},{.4,.05},{1,1}},count=12},
+        ["Lightning"]={tex=auroratPackTextures.slash,life={.2,.35},speed={8,24},spread=360,size={{0,4},{1,0}},trans={{0,0},{1,1}},count=14,rotspeed={-400,400}},
+        ["Spiral"]={tex=auroratPackTextures.dot,life={.5,.8},speed={4,10},spread=360,accel=Vector3.new(0,5,0),size={{0,3},{.5,7},{1,0}},trans={{0,.1},{.5,.2},{1,1}},count=28,rotspeed={-180,180}},
+        ["Cyclone"]={tex=auroratPackTextures.smoke,light=.5,life={.5,.8},speed={2,7},spread={50,50},accel=Vector3.new(0,12,0),drag=.8,size={{0,2},{.5,6},{1,3}},trans={{0,.25},{.6,.5},{1,1}},count=24,rotspeed={180,360},secondary={tex=auroratPackTextures.slash,light=.7,life={.4,.7},speed={3,9},spread={60,60},accel=Vector3.new(0,10,0),drag=.7,size={{0,2},{.5,5},{1,0}},trans={{0,.3},{.5,.1},{1,1}},count=14,rotspeed={-360,-180}}},
+        ["Confetti"]={tex=auroratPackTextures.dot,light=.8,life={.6,1},speed={6,16},spread=360,accel=Vector3.new(0,-8,0),drag=1,size={{0,3},{.8,5},{1,0}},trans={{0,0},{.75,.25},{1,1}},count=30,rotspeed={-220,220}},
+        ["Electricity"]={tex=auroratPackTextures.spark,life={.25,.4},speed={10,24},spread=360,size={{0,4},{1,0}},trans={{0,0},{1,1}},count=22},
+        ["Zap"]={tex=auroratPackTextures.burst,life={.2,.3},speed={0,4},spread=360,size={{0,8},{.4,16},{1,0}},trans={{0,0},{1,1}},count=16,rotspeed={-360,360}},
+    }
+    local function auroratPackColor()
+        return ao.EffectColor or Color3.new(1,1,1)
+    end
+    local function auroratPackAnchor(part)
+        local anchor=Instance.new("Part")
+        anchor.Name="aurorat hit pack"
+        anchor.Size=Vector3.new(.2,.2,.2)
+        anchor.Transparency=1
+        anchor.CanCollide=false
+        anchor.CanTouch=false
+        anchor.CanQuery=false
+        anchor.CastShadow=false
+        anchor.Massless=true
+        anchor.CFrame=part.CFrame
+        anchor.Parent=ar
+        if part:IsA("BasePart")and part.Parent then
+            local weld=Instance.new("WeldConstraint")
+            weld.Part0=part
+            weld.Part1=anchor
+            weld.Parent=anchor
+        end
+        return anchor
+    end
+    local function emitAuroratPack(anchor,definition,index)
+        local attachment=Instance.new("Attachment")
+        attachment.Name="aurorat pack attachment"
+        if index>1 then attachment.CFrame=CFrame.Angles(math.rad(index*137),math.rad(index*61),math.rad(index*173))end
+        local emitter=Instance.new("ParticleEmitter")
+        emitter.Name="aurorat pack particle"
+        emitter.Texture=definition.tex
+        emitter.Color=ColorSequence.new(definition.color or auroratPackColor())
+        emitter.LightEmission=definition.light or 1
+        emitter.LightInfluence=definition.influence or 0
+        emitter.Lifetime=NumberRange.new(definition.life[1],definition.life[2])
+        emitter.Speed=NumberRange.new(definition.speed[1],definition.speed[2])
+        local spread=definition.spread or 360
+        if type(spread)=="table"then emitter.SpreadAngle=Vector2.new(spread[1],spread[2])
+        else emitter.SpreadAngle=Vector2.new(spread,-spread)end
+        emitter.Acceleration=definition.accel or Vector3.new(0,0,0)
+        emitter.Drag=definition.drag or 0
+        local size={}
+        for _,point in ipairs(definition.size or {{0,4},{1,0}})do size[#size+1]=NumberSequenceKeypoint.new(point[1],point[2])end
+        emitter.Size=NumberSequence.new(size)
+        local transparency={}
+        for _,point in ipairs(definition.trans or {{0,0},{1,1}})do transparency[#transparency+1]=NumberSequenceKeypoint.new(point[1],point[2])end
+        emitter.Transparency=NumberSequence.new(transparency)
+        local rotation=definition.rot or {-180,180}
+        emitter.Rotation=NumberRange.new(rotation[1],rotation[2])
+        local rotationSpeed=definition.rotspeed or {0,0}
+        emitter.RotSpeed=NumberRange.new(rotationSpeed[1],rotationSpeed[2])
+        emitter.ZOffset=definition.zoffset or 10
+        emitter.Orientation=definition.orientation or Enum.ParticleOrientation.FacingCamera
+        emitter.Enabled=false
+        emitter.Parent=attachment
+        attachment.Parent=anchor
+        emitter:Emit(definition.count or 20)
+        return definition.life[2]
+    end
+    local function auroratParticlePack(name,part)
+        local definition=auroratPackDefinitions[name]
+        if not definition then return end
+        local anchor=auroratPackAnchor(part)
+        local lifetime=emitAuroratPack(anchor,definition,1)
+        if definition.secondary then lifetime=math.max(lifetime,emitAuroratPack(anchor,definition.secondary,2))end
+        az(anchor,"pack",math.max(.4,lifetime+.35))
+    end
+    local function auroratPackSlashes(part)
+        ah();ai()
+        if not ae.slash then return end
+        local anchor=auroratPackAnchor(part)
+        local lifetime=.5
+        for index=1,4 do
+            local attachment=ae.slash:Clone()
+            attachment.Name="aurorat slash"
+            attachment.CFrame=CFrame.Angles(math.rad(math.random(-60,60)),math.rad(math.random(0,180)),math.rad(math.random(-180,180)))
+            for _,object in ipairs(attachment:GetDescendants())do
+                if object:IsA("ParticleEmitter")then
+                    object.Enabled=false
+                    object.Color=ColorSequence.new(auroratPackColor())
+                    object:Emit(math.clamp(math.floor((object.Rate or 20)/3),1,12))
+                    lifetime=math.max(lifetime,object.Lifetime.Max)
+                end
             end
-            local fading=prepareAuroratHitEffect(aH)
-            aH.Parent=aE
-            for aJ,aK in ipairs(aI)do aK:Emit(math.clamp(((math.floor(((aK.Rate) :: any))) :: any),1,math.max(1,math.floor(90/math.max(1,#aI)))))end
-            az(aH,"effect",3,{FadeObjects=fading})
+            attachment.Parent=anchor
+        end
+        az(anchor,"pack",lifetime+.35)
+    end
+    local function auroratPackExplosion(part)
+        ah();ai()
+        local anchor=auroratPackAnchor(part)
+        if ae.nova then
+            local burst=ae.nova:Clone()
+            for _,object in ipairs(burst:GetDescendants())do
+                if object:IsA("ParticleEmitter")then
+                    object.Enabled=false
+                    object.Color=ColorSequence.new(auroratPackColor())
+                    object:Emit(math.clamp(math.floor((object.Rate or 20)/4),1,16))
+                elseif object:IsA("Beam")or object:IsA("Trail")then
+                    object.Color=ColorSequence.new(auroratPackColor())
+                end
+            end
+            burst.Parent=anchor
+        end
+        local explosion=Instance.new("Explosion")
+        explosion.BlastRadius=0
+        explosion.BlastPressure=0
+        explosion.DestroyJointRadiusPercent=0
+        explosion.ExplosionType=Enum.ExplosionType.NoCraters
+        explosion.Position=part.Position
+        explosion.Parent=workspace
+        az(anchor,"pack",1.2)
+    end
+    local function auroratPackBubble(part)
+        local model=Instance.new("Model")
+        model.Name="aurorat bubble"
+        local parts={}
+        for index=1,4 do
+            local sphere=Instance.new("Part")
+            sphere.Name="bubble"
+            sphere.Shape=Enum.PartType.Ball
+            sphere.Material=Enum.Material.Neon
+            sphere.Color=auroratPackColor()
+            sphere.CanCollide=false
+            sphere.CanTouch=false
+            sphere.CanQuery=false
+            sphere.CastShadow=false
+            sphere.Anchored=true
+            local base=part.CFrame*CFrame.new(math.random(-10,10)/10,math.random(-10,10)/10,math.random(-10,10)/10)
+            sphere.Size=Vector3.new(.15,.15,.15)
+            sphere.CFrame=base
+            sphere.Transparency=.25
+            sphere.Parent=model
+            parts[#parts+1]={Part=sphere,Base=base,Size=.15,Vel=Vector3.new(math.random(-12,12)/10,math.random(2,14)/10,math.random(-12,12)/10)}
+        end
+        model.Parent=ar
+        az(model,"packFade",.65,{Parts=parts,Alpha=.25,Grow=4})
+    end
+    local function auroratPackClone(target,part)
+        local character=target.Character
+        if not character then return end
+        local model=Instance.new("Model")
+        model.Name="aurorat clone"
+        local parts={}
+        local ok=pcall(function()
+            for _,object in ipairs(character:GetChildren())do
+                if object:IsA("BasePart")and object.Transparency<1 then
+                    local copy=object:Clone()
+                    for _,child in ipairs(copy:GetDescendants())do
+                        if child.Parent and not child:IsA("BasePart")then child:Destroy()end
+                    end
+                    if copy:IsA("MeshPart")then copy.TextureID=""end
+                    for _,child in ipairs(copy:GetChildren())do
+                        if child:IsA("SpecialMesh")then child.TextureId=""end
+                    end
+                    copy.Anchored=true
+                    copy.CanCollide=false
+                    copy.CanTouch=false
+                    copy.CanQuery=false
+                    copy.CastShadow=false
+                    copy.Material=Enum.Material.ForceField
+                    copy.Color=auroratPackColor()
+                    copy.Transparency=.35
+                    local base=object.CFrame
+                    copy.CFrame=base
+                    copy.Parent=model
+                    parts[#parts+1]={Part=copy,Base=base,Size=1,Vel=Vector3.new(0,0,0)}
+                end
+            end
+        end)
+        if not ok or #parts==0 then model:Destroy();return end
+        model.Parent=ar
+        az(model,"packFade",.9,{Parts=parts,Alpha=.35,Grow=1})
+    end
+    aq.Effect=function(aB, aC, aD)
+        if not(aD or ao.HitEffects)or not aC or not aC.Character then return end
+        local pack=ao.EffectType
+        local part=aC.Character:FindFirstChild("HumanoidRootPart")or aC.Character:FindFirstChild("Head")
+        if not part then return end
+        local count=0
+        for _,entry in ipairs(aB.Transient)do
+            if entry.Kind=="effect"or entry.Kind=="pack"or entry.Kind=="packFade"then count+=1 end
+        end
+        if count>=8 then return end
+        if auroratPackDefinitions[pack]then auroratParticlePack(pack,part);return end
+        if pack=="slashes"then auroratPackSlashes(part);return end
+        if pack=="explosion"then auroratPackExplosion(part);return end
+        if pack=="bubble"then auroratPackBubble(part);return end
+        if pack=="clone"then auroratPackClone(aC,part);return end
+        ah();ai()
+        local aG=ae[pack];if not aG then return end
+        local aH=aG:Clone();aH.Name="aurorat hit effect"
+        local aI={}
+        for aJ,aK in ipairs(aH:GetDescendants())do
+            if aK:IsA("ParticleEmitter")then aK.Enabled=false;aK.Color=ColorSequence.new(ao.EffectColor);aI[#aI+1]=aK
+            elseif aK:IsA("Beam")or aK:IsA("Trail")then aK.Color=ColorSequence.new(ao.EffectColor)end
+        end
+        local fading=prepareAuroratHitEffect(aH)
+        aH.Parent=part
+        for aJ,aK in ipairs(aI)do aK:Emit(math.clamp(((math.floor(((aK.Rate) :: any))) :: any),1,math.max(1,math.floor(90/math.max(1,#aI)))))end
+        az(aH,"effect",3,{FadeObjects=fading})
     end
 local function installAuroratHitAttribution(api,detect,players,localPlayer,tasks)
     local function resolve(value,seen)
@@ -32574,6 +33107,19 @@ end
                 local aK=aq.Transient[aJ];local aL=(aH-aK.Started)/aK.Lifetime
                 if aL>=1 or not aK.Object.Parent or aK.Kind=="sound"and not aK.Object.Playing and aH-aK.Started>.5 then aK.Object:Destroy();table.remove(aq.Transient,aJ)
                 elseif aK.Kind=="effect"then stepAuroratHitEffectFade(aK,aL)
+                elseif aK.Kind=="packFade"then
+                    local grow=aK.Grow or 1
+                    for _,entry in ipairs(aK.Parts)do
+                        local part=entry.Part
+                        if part.Parent then
+                            part.CFrame=entry.Base+(entry.Vel or Vector3.new(0,0,0))*aL
+                            if grow~=1 then
+                                local size=entry.Size*(1+(grow-1)*aL)
+                                part.Size=Vector3.new(size,size,size)
+                            end
+                            part.Transparency=aK.Alpha+(1-aK.Alpha)*aL
+                        end
+                    end
                 elseif aK.Kind=="chams"then for aM,aN in ipairs(aK.Parts)do aN.Transparency=aK.Alpha+(1-aK.Alpha)*aL end end
             end
     end    
@@ -33759,7 +34305,412 @@ local function installAuroratVisualAdditions(api,Library)
     api.VisualAdditions={HideHitScreen=hide,GetHitScreen=function()return image end}
 end
 
+local function installAuroratShootSound(api,library,connect)
+    local playersService=game:GetService("Players")
+    local soundService=game:GetService("SoundService")
+    local localPlayer=playersService.LocalPlayer
+    local backpack=localPlayer and localPlayer:FindFirstChildOfClass("Backpack")
+    local runService=game:GetService("RunService")
+    local cfg={}
+    api.ShootSoundSettings=cfg
+    cfg.ShootSoundEnabled=false
+    cfg.ShootSoundAsset="ak105"
+    cfg.ShootSoundCustomAsset=""
+    cfg.ShootSoundVolume=100
+    cfg.ShootSoundSpeed=100
+    cfg.ShootSoundStart=0
+    local assets={
+        ak105="rbxassetid://801142899",
+        bow="rbxassetid://3442683707",
+        crossbow="rbxassetid://8616930816",
+        g36c="rbxassetid://4759267374",
+        m249="rbxassetid://2934844996",
+        mp40="rbxassetid://103807799095792",
+        plasmaMachine="rbxassetid://2605256561",
+        plasmaPistol="rbxassetid://5312934759",
+        plasmaShotgun="rbxassetid://2605233927",
+        custom="",
+    }
+    local builtinNames={}
+    for name in pairs(assets)do builtinNames[#builtinNames+1]=name end
+    table.sort(builtinNames)
+    local fileAssets={}
+    local filePaths={}
+    local fileNames={}
+    local lastScan=0
+    local lastAssetSignature=""
+    local assetDropdown
+    local syncingDropdown=false
+    local records=setmetatable({},{__mode="k"})
+    local hooked=setmetatable({},{__mode="k"})
+    local previewSound
+    local function skinEnabled()
+        local backend=api.Backend
+        return backend and backend.k2 and backend.k2.Enabled==true
+    end
+    local function customAsset(value)
+        value=tostring(value or ""):gsub("^%s+",""):gsub("%s+$","")
+        if value==""then return nil end
+        local direct=value:match("^rbxassetid://%d+$")or value:match("^rbxasset://.*$")
+        if direct then return value end
+        if value:match("^%d+$")then return "rbxassetid://"..value end
+        if isfile and isfile(value)then
+            local ok,res=pcall(getcustomasset,value)
+            if ok and type(res)=="string"and res~=""then return res end
+        end
+        return value
+    end
+    local function scanFolder(folder,depth,seen,out)
+        if depth<0 or not isfolder or not isfolder(folder)then return end
+        local ok,entries=pcall(listfiles,folder)
+        if not ok or type(entries)~="table"then return end
+        for _,entry in ipairs(entries)do
+            local raw=tostring(entry):gsub("\\","/")
+            local path=raw
+            if raw~=folder and not raw:find("^"..folder:gsub("([^%w])","%%%1").."/")and not raw:match("^%a:/")then
+                path=folder.."/"..raw
+            end
+            if not seen[path]then
+                seen[path]=true
+                local folderOk,isFolder=pcall(function()return isfolder(path)end)
+                if folderOk and isFolder then
+                    if depth>0 then scanFolder(path,depth-1,seen,out)end
+                else
+                    local fileOk,isFile=pcall(function()return isfile(path)end)
+                    if fileOk and isFile then
+                        local lower=path:lower()
+                        if lower:match("%.mp3$")or lower:match("%.wav$")or lower:match("%.ogg$")then
+                            local base=path:match("([^/]+)$")or path
+                            local display="[file] "..base
+                            if out[display] and out[display]~=path then display="[file] "..path end
+                            out[display]=path
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local function scanSoundFolders(force)
+        if not listfiles or not isfolder then return end
+        local now=os.clock()
+        if not force and now-lastScan<2 then return end
+        lastScan=now
+        local found={}
+        local seen={}
+        local roots={"Sleepy.gg/sounds","Sleepy.gg/Sounds","Sleepy.gg/sound","Hit sounds","sounds","Sounds","Sleepy.gg"}
+        for _,root in ipairs(roots)do
+            if isfolder(root)then scanFolder(root,root=="Sleepy.gg"and 2 or 3,seen,found)end
+        end
+        local newFiles={}
+        local newPaths={}
+        for display,path in pairs(found)do
+            local cached=fileAssets[display]
+            if cached and filePaths[display]==path then
+                newFiles[display]=cached
+                newPaths[display]=path
+            else
+                local ok,res=pcall(getcustomasset,path)
+                if ok and type(res)=="string"and res~=""then
+                    newFiles[display]=res
+                    newPaths[display]=path
+                end
+            end
+        end
+        fileAssets=newFiles
+        filePaths=newPaths
+        fileNames={}
+        for name in pairs(fileAssets)do fileNames[#fileNames+1]=name end
+        table.sort(fileNames)
+    end
+    local function refreshAssetList(force)
+        scanSoundFolders(force)
+        local values={}
+        local seen={}
+        for _,name in ipairs(builtinNames)do
+            values[#values+1]=name
+            seen[name]=true
+        end
+        for _,name in ipairs(fileNames)do
+            if not seen[name]then
+                values[#values+1]=name
+                seen[name]=true
+            end
+        end
+        local selected=cfg.ShootSoundAsset
+        if selected=="ak47"then
+            cfg.ShootSoundAsset="ak105"
+            selected="ak105"
+        end
+        if type(selected)=="string"and selected~=""and not seen[selected]then
+            values[#values+1]=selected
+            seen[selected]=true
+        end
+        local signature=table.concat(values,"\0")
+        if signature~=lastAssetSignature then
+            lastAssetSignature=signature
+            if assetDropdown then
+                syncingDropdown=true
+                pcall(function()
+                    assetDropdown:SetValues(values)
+                    if type(selected)=="string"and seen[selected]then assetDropdown:SetValue(selected)end
+                end)
+                syncingDropdown=false
+            end
+        end
+    end
+    local function resolveAsset()
+        local selected=cfg.ShootSoundAsset
+        if selected=="custom"then return customAsset(cfg.ShootSoundCustomAsset)end
+        if type(selected)=="string"then
+            if fileAssets[selected]then return fileAssets[selected]end
+            local direct=assets[selected]
+            if direct and direct~=""then return direct end
+            if selected=="ak47"then return assets.ak105 end
+            if selected:match("^rbxassetid://%d+$")or selected:match("^rbxasset://.*$")then return selected end
+        end
+        return assets.ak105
+    end
+    local function isInventoryGunSound(sound)
+        if typeof(sound)~="Instance"or not sound:IsA("Sound")then return false end
+        local tool=sound:FindFirstAncestorOfClass("Tool")
+        if not tool or tool.Parent~=backpack and not(localPlayer.Character and tool:IsDescendantOf(localPlayer.Character))then
+            return false
+        end
+        local handle=tool:FindFirstChild("Handle")
+        if handle and not sound:IsDescendantOf(handle) and sound.Parent~=tool then return false end
+        local name=sound.Name
+        if name=="ShootSound"or name=="ShootingSound"then return true end
+        name=string.lower(name)
+        return name:find("shoot",1,true)~=nil or name:find("gunfire",1,true)~=nil
+    end
+    local function applyStartOffset(sound)
+        local start=math.clamp((tonumber(cfg.ShootSoundStart)or 0)/100,0,.99)
+        if start<=0 then return end
+        local function try()
+            if not sound.Parent then return true end
+            local length=tonumber(sound.TimeLength)or 0
+            if length>0 then
+                if sound.Playing then pcall(function() sound.TimePosition=length*start end)end
+                return true
+            end
+            return false
+        end
+        if try()then return end
+        local conn
+        conn=connect(sound.Loaded,function()
+            if conn then conn:Disconnect();conn=nil end
+            try()
+        end)
+        task.spawn(function()
+            for _=1,8 do
+                task.wait(.05)
+                if not sound.Parent or not sound.Playing then break end
+                if try()then break end
+            end
+            if conn then conn:Disconnect();conn=nil end
+        end)
+    end
+    local function restoreSound(sound,record)
+        if not record then return end
+        pcall(function()
+            if not sound.Parent then return end
+            if sound.SoundId==record.Asset then sound.SoundId=record.OriginalSoundId end
+            if record.AppliedVolume~=nil and sound.Volume==record.AppliedVolume then sound.Volume=record.OriginalVolume end
+            if record.AppliedSpeed~=nil and sound.PlaybackSpeed==record.AppliedSpeed then sound.PlaybackSpeed=record.OriginalPlaybackSpeed end
+        end)
+        records[sound]=nil
+    end
+    local function restoreAll()
+        for sound,record in pairs(records)do restoreSound(sound,record)end
+    end
+    local function applySound(sound,fromPlayed)
+        if not cfg.ShootSoundEnabled or not isInventoryGunSound(sound)then return end
+        local asset=resolveAsset()
+        if not asset then return end
+        local record=records[sound]
+        if not record then
+            record={
+                OriginalSoundId=sound.SoundId,
+                OriginalVolume=sound.Volume,
+                OriginalPlaybackSpeed=sound.PlaybackSpeed,
+            }
+            records[sound]=record
+        end
+        local volume=math.clamp((tonumber(cfg.ShootSoundVolume)or 100)/100,0,10)
+        local speed=math.clamp((tonumber(cfg.ShootSoundSpeed)or 100)/100,.05,10)
+        record.Asset=asset
+        record.AppliedVolume=volume
+        record.AppliedSpeed=speed
+        record.Applying=true
+        pcall(function()
+            if sound.SoundId~=asset then sound.SoundId=asset end
+            if sound.Volume~=volume then sound.Volume=volume end
+            if sound.PlaybackSpeed~=speed then sound.PlaybackSpeed=speed end
+        end)
+        record.Applying=false
+        if fromPlayed then applyStartOffset(sound)end
+    end
+    local function hookSound(sound)
+        if hooked[sound]then return end
+        hooked[sound]=true
+        connect(sound:GetPropertyChangedSignal("SoundId"),function()
+            local record=records[sound]
+            if record and record.Applying then return end
+            if sound.Parent and record and sound.SoundId~=record.Asset then record.OriginalSoundId=sound.SoundId end
+            if not cfg.ShootSoundEnabled then return end
+            if sound.Parent and isInventoryGunSound(sound)then applySound(sound,false)end
+        end)
+        connect(sound:GetPropertyChangedSignal("Volume"),function()
+            local record=records[sound]
+            if record and not record.Applying and record.AppliedVolume~=nil and sound.Volume~=record.AppliedVolume then
+                record.OriginalVolume=sound.Volume
+            end
+        end)
+        connect(sound:GetPropertyChangedSignal("PlaybackSpeed"),function()
+            local record=records[sound]
+            if record and not record.Applying and record.AppliedSpeed~=nil and sound.PlaybackSpeed~=record.AppliedSpeed then
+                record.OriginalPlaybackSpeed=sound.PlaybackSpeed
+            end
+        end)
+        connect(sound.Played,function()
+            if not cfg.ShootSoundEnabled or not sound.Parent then return end
+            if isInventoryGunSound(sound)then
+                local record=records[sound]
+                if record and sound.SoundId~=record.Asset then record.OriginalSoundId=sound.SoundId end
+                applySound(sound,true)
+            end
+        end)
+    end
+    local function observeSound(instance)
+        if instance:IsA("Sound")then
+            hookSound(instance)
+            if cfg.ShootSoundEnabled then applySound(instance,false)end
+        end
+    end
+    local function scanContainer(container)
+        if not container then return end
+        for _,instance in ipairs(container:GetDescendants())do
+            if instance:IsA("Sound")then
+                hookSound(instance)
+                if cfg.ShootSoundEnabled then applySound(instance,false)end
+            end
+        end
+    end
+    local function refreshSounds()
+        refreshAssetList(false)
+        if not cfg.ShootSoundEnabled or skinEnabled()then
+            restoreAll()
+            return
+        end
+        if not localPlayer then return end
+        local currentBackpack=localPlayer:FindFirstChildOfClass("Backpack")
+        if currentBackpack then
+            backpack=currentBackpack
+            scanContainer(currentBackpack)
+        end
+        if localPlayer.Character then scanContainer(localPlayer.Character)end
+        local asset=resolveAsset()
+        if not asset then
+            restoreAll()
+            return
+        end
+        local volume=math.clamp((tonumber(cfg.ShootSoundVolume)or 100)/100,0,10)
+        local speed=math.clamp((tonumber(cfg.ShootSoundSpeed)or 100)/100,.05,10)
+        for sound,record in pairs(records)do
+            if not sound.Parent then
+                records[sound]=nil
+            elseif not isInventoryGunSound(sound)then
+                restoreSound(sound,record)
+            elseif record.Asset~=asset or record.AppliedVolume~=volume or record.AppliedSpeed~=speed then
+                applySound(sound,false)
+            end
+        end
+    end
+    local function preview()
+        local asset=resolveAsset()
+        if not asset then
+            library:Notify("enter a custom sound asset first",4)
+            return
+        end
+        if previewSound then previewSound:Destroy()end
+        local sound=Instance.new("Sound")
+        previewSound=sound
+        sound.Name="aurorat shoot sound preview"
+        sound.SoundId=asset
+        sound.Volume=math.clamp((tonumber(cfg.ShootSoundVolume)or 100)/100,0,10)
+        sound.PlaybackSpeed=math.clamp((tonumber(cfg.ShootSoundSpeed)or 100)/100,.05,10)
+        sound.Parent=soundService
+        connect(sound.Played,function() applyStartOffset(sound)end)
+        connect(sound.Ended,function()
+            if previewSound==sound then previewSound=nil end
+            sound:Destroy()
+        end)
+        sound:Play()
+        task.delay(8,function()
+            if sound.Parent then sound:Destroy()end
+            if previewSound==sound then previewSound=nil end
+        end)
+    end
+    local group=api.Visuals:AddRightGroupbox("shoot sound","volume-2")
+    group:AddToggle("V3ShootSound_Enabled",{Text="replace shoot sound",Default=false,Callback=function(value)
+        cfg.ShootSoundEnabled=value
+        refreshSounds()
+    end})
+    assetDropdown=group:AddDropdown("V3ShootSound_Asset",{Text="asset",Values=builtinNames,Default="ak105",Callback=function(value)
+        if syncingDropdown then return end
+        cfg.ShootSoundAsset=value
+        refreshSounds()
+    end})
+    group:AddInput("V3ShootSound_CustomAsset",{Text="custom asset / file",Default="",Finished=false,Placeholder="rbxassetid://801142899",Callback=function(value)
+        cfg.ShootSoundCustomAsset=value
+        if cfg.ShootSoundEnabled and cfg.ShootSoundAsset=="custom"then refreshSounds()end
+    end})
+    group:AddSlider("V3ShootSound_Volume",{Text="volume",Default=100,Min=0,Max=300,Rounding=0,Compact=true,Callback=function(value)
+        cfg.ShootSoundVolume=value
+        refreshSounds()
+    end})
+    group:AddSlider("V3ShootSound_Speed",{Text="speed",Default=100,Min=10,Max=300,Rounding=0,Compact=true,Callback=function(value)
+        cfg.ShootSoundSpeed=value
+        refreshSounds()
+    end})
+    group:AddSlider("V3ShootSound_Start",{Text="start offset",Default=0,Min=0,Max=95,Rounding=0,Compact=true,Callback=function(value)
+        cfg.ShootSoundStart=value
+    end})
+    group:AddButton("test shoot sound",preview)
+    local function watchBackpack(bag)
+        if not bag then return end
+        backpack=bag
+        connect(bag.DescendantAdded,observeSound)
+        if cfg.ShootSoundEnabled then scanContainer(bag)end
+    end
+    watchBackpack(backpack)
+    if localPlayer then
+        connect(localPlayer.ChildAdded,function(child)
+            if child:IsA("Backpack")then watchBackpack(child)end
+        end)
+    end
+    local function watchCharacter(character)
+        connect(character.DescendantAdded,observeSound)
+        if cfg.ShootSoundEnabled then scanContainer(character)end
+    end
+    if localPlayer then
+        if localPlayer.Character then watchCharacter(localPlayer.Character)end
+        connect(localPlayer.CharacterAdded,watchCharacter)
+    end
+    refreshAssetList(true)
+    local elapsed=0
+    connect(runService.Heartbeat,function(dt)
+        if not cfg.ShootSoundEnabled then return end
+        elapsed+=dt
+        if elapsed<1 then return end
+        elapsed=0
+        refreshSounds()
+    end)
+    api.ShootSound={Refresh=refreshSounds,Preview=preview,Rescan=function() refreshAssetList(true)end}
+end
+
 installAuroratVisualAdditions(c,x)
+installAuroratShootSound(c,x,h)
 end
 
 
@@ -33878,10 +34829,27 @@ local function installAuroratWeather(api,library,tabs,connect)
     cfg.WeatherSakuraColor=Color3.fromRGB(255,170,200)
     cfg.WeatherSnowColor=Color3.new(1,1,1)
     cfg.WeatherRainColor=Color3.fromRGB(180,215,255)
+    cfg.AmbienceEnabled=false;cfg.AmbienceType="Rain";cfg.AmbienceVolume=35
+    -- Ambience loops ported from sleepy.gg (AMBIENCE_SOUNDS).
+    local ambienceSounds={Rain="rbxassetid://9112854440",["Rain 2"]="rbxassetid://9112858162",Melody="rbxassetid://9046863579",City="rbxassetid://238385471",["Windy Day"]="rbxassetid://159798309",Thunder="rbxassetid://9064263922",["Forest Rain Night"]="rbxassetid://5356133579",["Light Rain Thunder"]="rbxassetid://9120018695"}
+    local ambienceSound=Instance.new("Sound")
+    ambienceSound.Name="aurorat ambience";ambienceSound.Looped=true;ambienceSound.Parent=game:GetService("SoundService")
+    weather.AmbienceSound=ambienceSound
+    local function refreshAmbience()
+        if cfg.AmbienceEnabled then
+            local id=ambienceSounds[cfg.AmbienceType]
+            if id and ambienceSound.SoundId~=id then ambienceSound.SoundId=id end
+            ambienceSound.Volume=math.clamp((tonumber(cfg.AmbienceVolume)or 35)/100,0,1)*2
+            if not ambienceSound.Playing then ambienceSound:Play() end
+        elseif ambienceSound.Playing then ambienceSound:Stop() end
+    end
     local group=tabs.World:AddRightGroupbox("weather", "cloud-rain")
     local enabled=group:AddToggle("V3World_WeatherEnabled",{Text="weather",Default=false,Callback=function(value)cfg.WeatherEnabled=value;if weather.Refresh then weather:Refresh()end end})
     local dep=group:AddDependencyBox();dep:SetupDependencies({{enabled,true}})
-    dep:AddDropdown("V3World_WeatherType",{Text="effect",Values={"sakura","snow","rain"},Default="sakura",Callback=function(value)cfg.WeatherType=value;if weather.Refresh then weather:Refresh()end end})
+    dep:AddDropdown("V3World_WeatherType",{Text="effect",Values={"sakura","snow","rain","heavy rain","blizzard"},Default="sakura",Callback=function(value)cfg.WeatherType=value;if weather.Refresh then weather:Refresh()end end})
+    dep:AddToggle("V3World_AmbienceEnabled",{Text="ambience sound",Default=false,Callback=function(value)cfg.AmbienceEnabled=value;refreshAmbience()end})
+    dep:AddDropdown("V3World_AmbienceType",{Text="ambience",Values={"Rain","Rain 2","Melody","City","Windy Day","Thunder","Forest Rain Night","Light Rain Thunder"},Default="Rain",Callback=function(value)cfg.AmbienceType=value;refreshAmbience()end})
+    dep:AddSlider("V3World_AmbienceVolume",{Text="ambience volume",Default=35,Min=0,Max=100,Callback=function(value)cfg.AmbienceVolume=value;refreshAmbience()end})
     dep:AddSlider("V3World_WeatherIntensity",{Text="intensity",Default=1,Min=.25,Max=2,Rounding=2,Callback=function(value)cfg.WeatherIntensity=value;if weather.Refresh then weather:Refresh()end end})
     for _,entry in ipairs({{"Sakura","sakura color"},{"Snow","snow color"},{"Rain","rain color"}})do
         local key="Weather"..entry[1].."Color"
@@ -33908,8 +34876,9 @@ local function installAuroratWeather(api,library,tabs,connect)
     function weather:Refresh()
         local camera=workspace.CurrentCamera
         if not self.Alive or not api.Alive or not cfg.WeatherEnabled or not camera then clear();return end
+        refreshAmbience()
         local style=cfg.WeatherType
-        if style~="rain"and style~="snow"then style="sakura"end
+        if style~="rain"and style~="heavy rain"and style~="snow"and style~="blizzard"then style="sakura"end
         if not self.Part or not self.Part.Parent or not self.Emitter or self.Emitter.Parent~=self.Part or self.Style~=style then
             clear()
             local part=Instance.new("Part");part.Name="aurorat weather";part.Size=style=="sakura"and Vector3.new(260,140,260)or Vector3.new(120,1,120)
@@ -33919,10 +34888,14 @@ local function installAuroratWeather(api,library,tabs,connect)
             emitter.SpreadAngle=Vector2.new(20,20)
             emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.1,.15),NumberSequenceKeypoint.new(.85,.15),NumberSequenceKeypoint.new(1,1)})
             if style=="rain"then
-                emitter.Texture="rbxassetid://3806148993";emitter.Lifetime=NumberRange.new(.8,1.2);emitter.Speed=NumberRange.new(90,110)
+                -- sleepy.gg rain droplet texture
+                emitter.Texture="rbxassetid://1822883048";emitter.Lifetime=NumberRange.new(.8,1.2);emitter.Speed=NumberRange.new(90,110)
                 emitter.Size=NumberSequence.new(2);emitter.Color=ColorSequence.new(Color3.fromRGB(180,215,255));emitter.Orientation=Enum.ParticleOrientation.VelocityParallel
-            elseif style=="snow"then
-                emitter.Texture="rbxassetid://917186750";emitter.Lifetime=NumberRange.new(4,6);emitter.Speed=NumberRange.new(10,16)
+            elseif style=="heavy rain"then
+                emitter.Texture="rbxassetid://113640658844067";emitter.Lifetime=NumberRange.new(.6,1);emitter.Speed=NumberRange.new(120,160)
+                emitter.Size=NumberSequence.new(2.5);emitter.Color=ColorSequence.new(Color3.fromRGB(180,215,255));emitter.Orientation=Enum.ParticleOrientation.VelocityParallel
+            elseif style=="snow"or style=="blizzard"then
+                emitter.Texture="rbxassetid://119888390708774";emitter.Lifetime=NumberRange.new(4,6);emitter.Speed=NumberRange.new(10,16)
                 emitter.Size=NumberSequence.new(.35);emitter.Color=ColorSequence.new(Color3.new(1,1,1));emitter.RotSpeed=NumberRange.new(-30,30)
                 emitter.Acceleration=Vector3.new(2,-1,0)
             else
@@ -33939,8 +34912,8 @@ local function installAuroratWeather(api,library,tabs,connect)
             position(part,style,camera);part.Parent=workspace;emitter.Parent=part
             if style=="sakura"then emitter:Emit(math.clamp(((math.floor(200*(cfg.WeatherIntensity or 1)*.16)) :: any),30,140))end
         end
-        self.Emitter.Rate=(style=="rain"and 1000 or style=="snow"and 180 or 200)*math.clamp(cfg.WeatherIntensity or 1,.25,2)
-        self.Emitter.Color=ColorSequence.new(style=="rain"and cfg.WeatherRainColor or style=="snow"and cfg.WeatherSnowColor or cfg.WeatherSakuraColor)
+        self.Emitter.Rate=(style=="heavy rain"and 1600 or style=="rain"and 1000 or style=="snow"and 180 or style=="blizzard"and 700 or 200)*math.clamp(cfg.WeatherIntensity or 1,.25,2)
+        self.Emitter.Color=ColorSequence.new((style=="rain"or style=="heavy rain")and cfg.WeatherRainColor or (style=="snow"or style=="blizzard")and cfg.WeatherSnowColor or cfg.WeatherSakuraColor)
         if self.Part.Parent~=workspace then self.Part.Parent=workspace end;position(self.Part,style,camera)
     end
     local connection=connect(run.RenderStepped,function()
@@ -33955,7 +34928,7 @@ local function installAuroratWeather(api,library,tabs,connect)
     local changed=connect(workspace:GetPropertyChangedSignal("CurrentCamera"),function()weather:Refresh()end)
     function weather:Destroy()
         if not self.Alive then return end
-        self.Alive=false;connection:Disconnect();changed:Disconnect();clear()
+        self.Alive=false;connection:Disconnect();changed:Disconnect();clear();pcall(function() ambienceSound:Stop();ambienceSound:Destroy() end)
     end
     weather:Refresh()
     return weather
@@ -34177,22 +35150,41 @@ installAuroratClientCooldowns(c,x,h)
     c.Ready=true
     if x.FinishLoading then pcall(function() x:FinishLoading() end) end
     do
-    local username = __auroratDisplayName
-
-    if type(username) ~= "string" or username == "" or username == "Player" then
-        username = PolSec_Discord_Name
+        -- Resolve the live player name so the welcome notification shows the display name.
+        local username = nil
+        local okPlayers, playersService = pcall(function() return game:GetService("Players") end)
+        local localPlayer = okPlayers and playersService and playersService.LocalPlayer
+        if localPlayer then
+            local okDisplay, displayName = pcall(function() return localPlayer.DisplayName end)
+            if okDisplay and type(displayName) == "string" and displayName ~= "" then
+                username = displayName
+            end
+            if not username then
+                local okName, playerName = pcall(function() return localPlayer.Name end)
+                if okName and type(playerName) == "string" and playerName ~= "" then
+                    username = playerName
+                end
+            end
+        end
+        if not username and type(__auroratDisplayName) == "string" and __auroratDisplayName ~= "" and __auroratDisplayName ~= "Player" then
+            username = __auroratDisplayName
+        end
+        if not username and type(UnitName) == "function" then
+            local okName, unitName = pcall(UnitName, "Player")
+            if okName and type(unitName) == "string" and unitName ~= "" then
+                username = unitName
+            end
+        end
+        username = username or "guest"
+                local welcomed = false
+        pcall(function() welcomed = type(isfile) == "function" and isfile("aurorat/welcomed.txt") end)
+        if welcomed then username = nil else pcall(function() if type(makefolder) == "function" then makefolder("aurorat") end if type(writefile) == "function" then writefile("aurorat/welcomed.txt", "1") end end) end
+if x and type(x.Notify) == "function" then
+            pcall(function() x:Notify("Welcome to aurorat, @" .. username, 5) end)
+        elseif username and x and type(x.notify) == "function" then
+            pcall(function() x:notify("Welcome to aurorat, @" .. username, 5) end)
+        end
     end
-    if type(username) ~= "string" or username == "" or username == "unknown" then
-        username = "guest"
-    end
-
-    local ui = library or x
-    local notify = ui and (ui.notify or ui.Notify)
-
-    if type(notify) == "function" then
-        notify(ui, "Welcome to aurorat, @" .. username)
-    end
-end
     return c
     
 
