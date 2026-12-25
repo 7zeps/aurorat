@@ -34651,7 +34651,9 @@ local function installAuroratShootSound(api,library,connect)
             if previewSound==sound then previewSound=nil end
         end)
     end
-    local group=api.Visuals:AddRightGroupbox("shoot sound","volume-2")
+    local visualsTab=api.Tabs and api.Tabs.Visuals
+    if not visualsTab then return end
+    local group=visualsTab.Groupboxes["shoot sound"]or visualsTab:AddRightGroupbox("shoot sound","volume-2")
     group:AddToggle("V3ShootSound_Enabled",{Text="replace shoot sound",Default=false,Callback=function(value)
         cfg.ShootSoundEnabled=value
         refreshSounds()
