@@ -90,3 +90,15 @@
 [*] Fixed shoot sounds only applying to sounds directly under Handle (now any ShootSound under a gun tool in backpack/character)
 [*] Fixed welcome notification showing on every execute (now only once, via aurorat/welcomed.txt)
 [*] Performance: shoot sound inventory rescan throttled from 0.2s to 1s (new guns still caught instantly)
+
+~ Aurorat Da Hood Update (v1.0.2)
+
+[+] Bullet tracer styles ported from sleepy.gg: default, lightning, laser, core, comet, plasma, ribbon, custom (custom texture input + texture speed multiplier, taper/pulse/core outline)
+[+] Damage numbers: Fortnite style ported from UE (per-digit labels, elastic pop, velocity/gravity/spin physics, stacking with cumulative damage)
+[+] Damage numbers: Phantom Forces style ported from UE (golden-angle drift, shadow label, color modes: by part / cycle / original)
+[+] Fortnite damage numbers now use the real Burbank Big Condensed Black font (embedded in script, installed to aurorat/dahood_v3/fonts/ on first run - same font UE uses)
+[+] Damage number colors trimmed to UE parity: 3 pickers total (start color / middle color / end color), shared by all styles
+[-] Removed separate damage number color picker and phantom shadow color picker (shadow now fixed grey like UE)
+[+] FOV spin fill: speed slider (0-360 deg/s, 0 freezes) + direction dropdown (clockwise / counter clockwise), separate for Silent FOV and Aim FOV
+[*] Performance: shoot sound tick no longer rescans inventory (records only, new guns still caught instantly)
+[*] Performance: static resolver clustering capped to newest 80 samples
