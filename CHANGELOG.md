@@ -1,20 +1,6 @@
 # Changelog
 
-# Update — Da Hood: Configs, Shoot Sounds & World
-[+] Config autoload button (loads selected config on execute) + delete config button
-[+] Config save/load now shows success/failure notifications instead of failing silently
-[+] Shoot sound replacement ported from sleepy.gg: AK47, Bow, Crossbow, G36c, M249, MP40, Plasma Machine, Plasma Pistol, Plasma Shotgun (+ custom asset/file), replaces the ShootSound inside your gun's Handle
-[+] Shoot sound volume, speed and start offset controls
-[+] Ambience sounds (sleepy.gg loops): Rain, Rain 2, Thunder, Forest Rain Night, Light Rain Thunder, Melody, City, Windy Day, with volume control
-[+] Weather: heavy rain + blizzard effects with sleepy.gg textures, rain/snow/sakura colors
-[-] Fortnite damage + Phantom Forces removed from the Hit Effects dropdown (they now live only inside Damage Numbers styles)
-[*] Fixed M249 shoot sound asset id typo (2924844996 -> 2934844996)
-[*] Fixed shoot sound replacement being blocked when the skinchanger was enabled
-[*] Fixed shoot sounds only applying to sounds directly under Handle (now any ShootSound under a gun tool in backpack/character)
-[*] Fixed welcome notification showing on every execute (now only once, via aurorat/welcomed.txt)
-[*] Performance: shoot sound inventory rescan throttled from 0.2s to 1s (new guns still caught instantly)
-
-~ New game support: Da Hood
+~ New game support: Da Hood (Aurorat v1.0.0)
 # Aimbot & Silent Aim
 [+] Silent aim with FOV circle (separate left/middle/right colors, fill + gradient)
 [+] Aimbot with smoothing, radius and hit chance
@@ -89,3 +75,18 @@
 [+] Themes: 8 color presets + custom background/main/accent/outline/text pickers
 [+] UI font picker, watermark + keybind list (All/Active/Toggled), custom cursor toggle
 [+] Config save/load (defaults in a long list of controls), loading screen, multi-tab Obsidian UI
+
+~ Aurorat Da Hood Update (v1.0.1)
+
+[+] Config autoload button (loads selected config on execute) + delete config button
+[+] Config save/load now shows success/failure notifications instead of failing silently
+[+] Shoot sound replacement ported from sleepy.gg: AK47, Bow, Crossbow, G36c, M249, MP40, Plasma Machine, Plasma Pistol, Plasma Shotgun (+ custom asset/file), replaces the ShootSound inside your gun's Handle
+[+] Shoot sound volume, speed and start offset controls
+[+] Ambience sounds (sleepy.gg loops): Rain, Rain 2, Thunder, Forest Rain Night, Light Rain Thunder, Melody, City, Windy Day, with volume control
+[+] Weather: heavy rain + blizzard effects with sleepy.gg textures, rain/snow/sakura colors
+[-] Fortnite damage + Phantom Forces removed from the Hit Effects dropdown (they now live only inside Damage Numbers styles)
+[*] Fixed M249 shoot sound asset id typo (2924844996 -> 2934844996)
+[*] Fixed shoot sound replacement being blocked when the skinchanger was enabled
+[*] Fixed shoot sounds only applying to sounds directly under Handle (now any ShootSound under a gun tool in backpack/character)
+[*] Fixed welcome notification showing on every execute (now only once, via aurorat/welcomed.txt)
+[*] Performance: shoot sound inventory rescan throttled from 0.2s to 1s (new guns still caught instantly)
