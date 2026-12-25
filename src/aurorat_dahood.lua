@@ -22910,8 +22910,8 @@ _updateBaitPosInputs()
     ah, ai, ak, al, am, an, ao) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
     ab[ai]=al;ah:AddSlider("V3Hit_"..ai,{Text=ak,Default=al,Min=am,Max=an,Rounding=ao or 0,Compact=true,Callback=function(ap) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[ai]=ap;ad()end})
     end ;local ai=function(
-    ai, ak, al) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
-    ab[ak]=Color3.new(1,1,1);ai:AddColorPicker("V3Hit_"..ak,{Default=ab[ak],Title=al or "color",Callback=function(am) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[ak]=am;ad()end})
+    ai, ak, al, an) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
+    ab[ak]=an or Color3.new(1,1,1);ai:AddColorPicker("V3Hit_"..ak,{Default=ab[ak],Title=al or "color",Callback=function(am) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[ak]=am;ad()end})
     end ;local ak=function(
     ak, al, am, an) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
     ab[al]=an;ak:AddInput("V3Hit_"..al,{Text=am,Default=an,Finished=false,Callback=function(ao) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));ab[al]=ao end})
@@ -23002,8 +23002,8 @@ _updateBaitPosInputs()
         ab.NumberCumulative=true
         ay:AddToggle("V3Hit_NumberCumulative",{Text="stack damage together (fortnite)",Default=true,Callback=function(value)ab.NumberCumulative=value;ad()end})
         ai(ax,"NumberCol1","start color")
-        ai(ax,"NumberCol2","middle color");ab.NumberCol2=Color3.fromRGB(246,185,244)
-        ai(ax,"NumberCol3","end color");ab.NumberCol3=Color3.fromRGB(242,150,238)
+        ai(ax,"NumberCol2","middle color",Color3.fromRGB(246,185,244))
+        ai(ax,"NumberCol3","end color",Color3.fromRGB(242,150,238))
         ab.NumberCycleColors=false
         ay:AddToggle("V3Hit_NumberCycleColors",{Text="cycle colors",Default=false,Callback=function(value)ab.NumberCycleColors=value;ad()end})
         ab.NumberPFColorMode="by part"
@@ -23013,7 +23013,7 @@ _updateBaitPosInputs()
         ay:AddButton("test damage number",function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));
             local az: any=(game :: any):GetService("Players").LocalPlayer
             local aA: any=az.Character and (az :: any).Character:FindFirstChild("Head")
-            if aA and c.HitDetect then (c :: any).HitDetect:ShowNumber(25,aA.Position+Vector3.new(0,1,0),az,true,{Headshot=true})end
+            if aA and c.HitDetect then (c :: any).HitDetect:ShowNumber(25,aA.Position+Vector3.new(0,1,0),az,true,{Headshot=true,PartName="Head"})end
         end)
     end
     
@@ -33555,7 +33555,7 @@ local function installAuroratDamageNumbers(hit,cfg,library2,gui)
     end
     local function ensureShadow(row)
         if row.Shadow then return end
-        local label=library2:Create("TextLabel",{Name="dmgshadow",BackgroundTransparency=1,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(240,100),Text="",Visible=false,Parent=gui})
+        local label=library2:Create("TextLabel",{Name="dmgshadow",BackgroundTransparency=1,BorderSizePixel=0,ZIndex=1,AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(240,100),Text="",Visible=false,Parent=gui})
         local stroke=Instance.new("UIStroke");stroke.Color=Color3.fromRGB(52,52,52);stroke.Thickness=2;stroke.Parent=label
         row.Shadow={Label=label,Stroke=stroke}
     end
@@ -33599,7 +33599,7 @@ local function installAuroratDamageNumbers(hit,cfg,library2,gui)
                 elseif row.PartName=="UpperTorso"then color=cols[2]
                 else color=cols[3]end
             end
-            row.Label.Text=textStr;row.Label.TextColor3=color;row.Label.TextSize=row.BaseSize;row.Label.Rotation=0
+            row.Label.Text=textStr;row.Label.TextColor3=color;row.Label.TextSize=row.BaseSize;row.Label.Rotation=0;row.Label.ZIndex=2
             phantomFont(row.Label)
             row.Stroke.Enabled=false;row.Stroke.Thickness=2
             ensureShadow(row)

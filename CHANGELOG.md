@@ -102,3 +102,9 @@
 [+] FOV spin fill: speed slider (0-360 deg/s, 0 freezes) + direction dropdown (clockwise / counter clockwise), separate for Silent FOV and Aim FOV
 [*] Performance: shoot sound tick no longer rescans inventory (records only, new guns still caught instantly)
 [*] Performance: static resolver clustering capped to newest 80 samples
+
+~ Aurorat Da Hood Update (v1.0.3)
+
+[*] Fixed Phantom Forces shadow rendering on top of the main text (shadow now ZIndex 1, main text ZIndex 2, same as UE)
+[*] Fixed damage number color pickers showing white defaults while numbers used pink (middle/end pickers now created with their real default colors: start white, middle #F6B9F4, end #F296EE - matching UE's embedded config)
+[*] Fixed "test damage number" button using the end color for Phantom Forces (now passes PartName="Head", so the head/start color is used)
