@@ -18344,6 +18344,7 @@ do
             manager = created
         end
         if not (manager and manager.LoadAutoloadConfig) then return false end
+        if manager.EnsureDefaults then pcall(function() manager:EnsureDefaults() end) end
         local ok, loaded = pcall(manager.LoadAutoloadConfig, manager)
         if not ok or not loaded then return false end
         if type(self.UpdateDependencyBoxes) == "function" then pcall(self.UpdateDependencyBoxes, self) end
@@ -18669,11 +18670,30 @@ function SaveManager:BuildFolderTree()
 	ensureFolder(self.Folder)
 	ensureFolder(self.Folder .. "/settings")
 end
+SaveManager.AUTOLOAD_OFF = "off"
+function SaveManager:IsAutoloadEnabled()
+	self:BuildFolderTree()
+	if type(readfile) ~= "function" then return false end
+	local ok, content = pcall(readfile, self.Folder .. "/autoload.txt")
+	if not ok or type(content) ~= "string" then return false end
+	local name = sanitizeName(content)
+	return name ~= nil and name ~= self.AUTOLOAD_OFF
+end
+function SaveManager:IsAutoloadDisabled()
+	self:BuildFolderTree()
+	if type(readfile) ~= "function" then return false end
+	local ok, content = pcall(readfile, self.Folder .. "/autoload.txt")
+	return ok and type(content) == "string" and sanitizeName(content) == self.AUTOLOAD_OFF
+end
 function SaveManager:SetAutoload(name)
 	name = sanitizeName(name)
-	if not name then return false end
+	if not name or name == self.AUTOLOAD_OFF then return false end
 	self:BuildFolderTree()
 	return pcall(writefile, self.Folder .. "/autoload.txt", name)
+end
+function SaveManager:DisableAutoload()
+	self:BuildFolderTree()
+	return pcall(writefile, self.Folder .. "/autoload.txt", self.AUTOLOAD_OFF)
 end
 function SaveManager:RefreshConfigList()
 	self:BuildFolderTree()
@@ -18725,6 +18745,39 @@ function SaveManager:BuildConfigSection(tab)
 		local name = sanitizeName(option and option.Value or self.ActiveConfig)
 		local ok = name and self:SetAutoload(name)
 		if self.Library.Notify then pcall(function() self.Library:Notify(ok and ("Autoload set to \"" .. name .. "\"") or "No config selected to autoload", 4) end) end
+	end })
+	box:AddButton({ Text = "Disable autoload", Func = function()
+		local ok = self:DisableAutoload()
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and "Autoload disabled (defaults will be used on startup)" or "Failed to disable autoload", 4) end) end
+	end })
+	box:AddButton({ Text = "Reset current", Func = function()
+		local ok = self:ResetCurrent()
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and "Current settings reset to defaults (saved config untouched)" or "Failed to reset current settings", 4) end) end
+	end })
+	local resetArmed, resetButton = false, nil
+	local function resetResetButton()
+		resetArmed = false
+		if resetButton and resetButton.Label then pcall(function()
+			resetButton.Label.Text = "Reset saved"
+			resetButton.Label.TextColor3 = self.Library.Scheme.FontColor
+		end) end
+	end
+	resetButton = box:AddButton({ Text = "Reset saved", Func = function()
+		local option = self.Library.Options.SaveManager_ConfigList
+		local name = sanitizeName(option and option.Value or self.ActiveConfig)
+		if not (resetArmed and name) then
+			resetArmed = true
+			if resetButton and resetButton.Label then pcall(function()
+				resetButton.Label.Text = "Are you sure?"
+				resetButton.Label.Visible = true
+				resetButton.Label.TextColor3 = Color3.fromRGB(255, 70, 70)
+			end) end
+			task.delay(4, function() if resetArmed then resetResetButton() end end)
+			return
+		end
+		resetResetButton()
+		local ok = name and self:ResetSaved(name)
+		if self.Library.Notify then pcall(function() self.Library:Notify(ok and ("Saved config \"" .. tostring(name) .. "\" reset to defaults") or ("Failed to reset saved config \"" .. tostring(name) .. "\"") , 4) end) end
 	end })
 	local deleteArmed, deleteArmedName, deleteButton = false, nil, nil
 	local function resetDeleteButton()
@@ -18830,7 +18883,7 @@ function SaveManager:Save(name)
 	if not okWrite then return false, tostring(writeErr) end
 	self._knownConfigs[name] = true
 	self.ActiveConfig = name
-	pcall(function() self:SetAutoload(name) end)
+	if not self:IsAutoloadDisabled() then pcall(function() self:SetAutoload(name) end) end
 	self:RefreshConfigList()
 	return true
 end
@@ -18869,19 +18922,22 @@ function SaveManager:Load(name)
 	end
 	self.ActiveConfig = name
 	if type(self.Library.UpdateDependencyBoxes) == "function" then pcall(self.Library.UpdateDependencyBoxes, self.Library) end
-	pcall(function() self:SetAutoload(name) end)
+	if not self:IsAutoloadDisabled() then pcall(function() self:SetAutoload(name) end) end
 	self:RefreshConfigList()
 	return true
 end
 function SaveManager:LoadAutoloadConfig()
 	self:BuildFolderTree()
-	local name
+	local name, raw
 	if type(readfile) == "function" then
 		local ok, content = pcall(readfile, self.Folder .. "/autoload.txt")
 		if ok and type(content) == "string" then
+			raw = content
 			name = sanitizeName(content)
 		end
 	end
+	-- Autoload explicitly turned off, do not fall back to another config.
+	if raw ~= nil and (raw == self.AUTOLOAD_OFF or sanitizeName(raw) == self.AUTOLOAD_OFF) then return false end
 	if not name then
 		local names = self:RefreshConfigList()
 		if self.ActiveConfig and table.find(names, self.ActiveConfig) then
@@ -18896,6 +18952,96 @@ function SaveManager:LoadAutoloadConfig()
 	end
 	if not name then return false end
 	return self:Load(name)
+end
+local function copySnapshotValue(value, seen)
+	if type(value) ~= "table" then return value end
+	seen = seen or {}
+	if seen[value] then return seen[value] end
+	local out = {}
+	seen[value] = out
+	for k, v in pairs(value) do out[copySnapshotValue(k, seen)] = copySnapshotValue(v, seen) end
+	return out
+end
+function SaveManager:CaptureValues()
+	local snap = { options = {}, toggles = {}, custom = {} }
+	if not self.Library then return snap end
+	for id, opt in pairs(self.Library.Options or {}) do
+		if not self.Ignore[id] and not opt.IgnoreConfig and type(id) == "string" and not string.match(id, "^SaveManager_") and opt.Value ~= nil then
+			local encoded
+			if opt.Type == "KeyPicker" then
+				encoded = { __cfg = "keypicker", key = copySnapshotValue(opt.Value), mode = opt.Mode, modifiers = encodeValue(opt.Modifiers or {}, {}) }
+			elseif opt.Type == "ColorPicker" then
+				encoded = { __cfg = "colorpicker", color = encodeValue(opt.Value, {}), transparency = tonumber(opt.Transparency) or 0 }
+			else
+				encoded = encodeValue(opt.Value, {})
+			end
+			if encoded ~= nil then snap.options[id] = encoded end
+		end
+	end
+	for id, opt in pairs(self.Library.Toggles or {}) do
+		if not self.Ignore[id] and not opt.IgnoreConfig and type(id) == "string" and not string.match(id, "^SaveManager_") and opt.Value ~= nil then
+			local encoded = encodeValue(opt.Value, {})
+			if encoded ~= nil then snap.toggles[id] = encoded end
+		end
+	end
+	for key, provider in pairs(self.Library._configProviders or {}) do
+		if type(provider) == "table" and type(provider.get) == "function" then
+			local okGet, value = pcall(provider.get)
+			if okGet and value ~= nil then snap.custom[key] = copySnapshotValue(value) end
+		end
+	end
+	return snap
+end
+function SaveManager:ApplyValues(snap)
+	if not snap or not self.Library then return end
+	for id, raw in pairs(snap.options or {}) do
+		local opt = self.Library.Options[id]
+		if opt then self:ApplyOption(opt, copySnapshotValue(raw)) end
+	end
+	for id, raw in pairs(snap.toggles or {}) do
+		local opt = self.Library.Toggles[id]
+		if opt then self:ApplyOption(opt, copySnapshotValue(raw)) end
+	end
+	for key, raw in pairs(snap.custom or {}) do
+		local provider = self.Library._configProviders and self.Library._configProviders[key]
+		if type(provider) == "table" and type(provider.apply) == "function" then
+			local value = copySnapshotValue(raw)
+			pcall(function()
+				if type(self.Library.SafeCallback) == "function" then
+					self.Library:SafeCallback(provider.apply, value)
+				else
+					provider.apply(value)
+				end
+			end)
+		end
+	end
+	if type(self.Library.UpdateDependencyBoxes) == "function" then pcall(self.Library.UpdateDependencyBoxes, self.Library) end
+end
+function SaveManager:EnsureDefaults()
+	if not self._defaults then self._defaults = self:CaptureValues() end
+	return self._defaults
+end
+function SaveManager:ResetCurrent()
+	self:ApplyValues(self:EnsureDefaults())
+	return true
+end
+function SaveManager:ResetSaved(name)
+	name = sanitizeName(name) or sanitizeName(self.ActiveConfig)
+	if not name then return false end
+	self:EnsureDefaults()
+	local previousActive = self.ActiveConfig
+	local previousAutoload
+	if type(readfile) == "function" then
+		local ok, content = pcall(readfile, self.Folder .. "/autoload.txt")
+		if ok and type(content) == "string" then previousAutoload = content end
+	end
+	local live = self:CaptureValues()
+	self:ApplyValues(self._defaults)
+	local ok = self:Save(name)
+	self:ApplyValues(live)
+	self.ActiveConfig = previousActive
+	if previousAutoload then pcall(function() writefile(self.Folder .. "/autoload.txt", previousAutoload) end) end
+	return ok
 end
 return SaveManager
 ]====]
