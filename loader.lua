@@ -6,32 +6,97 @@ local FILES = {
 	[2788229376] = "aurorat_dahood.lua", -- Da Hood
 	[100040622766961] = "aurorat_hypershot.lua", -- Hypershot
 }
+local PROFILES = {
+	["aurorat_remix.lua"] = "remix",
+	["aurorat_funkyfriday.lua"] = "funkyfriday",
+	["aurorat_nicosnextbots.lua"] = "nicosnextbots",
+	["aurorat_dahood.lua"] = "aurorat_v3",
+	["aurorat_hypershot.lua"] = "hypershot",
+}
+local HIT_SOUNDS = {
+	"AmongUs.mp3", "Bameware.mp3", "Bonk.mp3", "Bow.mp3", "Bubble.mp3",
+	"Bubble2.mp3", "Cod.mp3", "CSGO.mp3", "Fairy1.mp3", "Fairy2.mp3",
+	"Fatality.mp3", "Fatality2.mp3", "MarioCoins.mp3", "MinecraftXP.mp3",
+	"Neverlose.mp3", "OSU.mp3", "RustHeadshot.mp3", "Skeet.mp3",
+	"TF2Crit.mp3", "TF2Default.mp3",
+}
 local file = FILES[game.PlaceId]
 if not file then
 	return warn("Aurorat doesn't support this game yet, but you still can make a suggestion in the discord server, dc.gg/aurorat")
 end
 
--- Download a file from the repo raw URL into the current directory if it is missing.
+-- Create "aurorat recode" and its subfolders in any executor's workspace.
+local function ensureFolder(path)
+	if typeof(makefolder) ~= "function" or typeof(isfolder) ~= "function" then return end
+	local current = ""
+	for part in string.gmatch(path, "[^/]+") do
+		current = current == "" and part or (current .. "/" .. part)
+		if not isfolder(current) then pcall(makefolder, current) end
+	end
+end
+
+local function ensureFolders(profile)
+	for _, path in ipairs({
+		"aurorat recode",
+		"aurorat recode/settings",
+		"aurorat recode/themes",
+		"aurorat recode/assets",
+		"aurorat recode/assets/ui",
+		"aurorat recode/assets/icons",
+		"aurorat recode/assets/audio",
+		"aurorat recode/assets/hitsounds",
+		"aurorat recode/assets/fonts",
+		"aurorat recode/assets/ue",
+		"aurorat recode/ue",
+		"aurorat recode/ue/assets",
+		"aurorat recode/custom",
+		"aurorat recode/addons",
+	}) do
+		ensureFolder(path)
+	end
+	if profile then
+		ensureFolder("aurorat recode/" .. profile)
+		ensureFolder("aurorat recode/" .. profile .. "/settings")
+	end
+end
+
+local profile = PROFILES[file]
+ensureFolders(profile)
+
+-- Download a file from the repo raw URL into the workspace if it is missing.
 local function ensureFile(path, url)
 	if typeof(isfile) == "function" and isfile(path) then
 		return true
 	end
+	local parent = path:match("^(.*)/[^/]*$")
+	if parent then ensureFolder(parent) end
 	local ok, data = pcall(function()
 		return game:HttpGet(url)
 	end)
-	if not ok or type(data) ~= "string" then
+	if not ok or type(data) ~= "string" or data == "" or data == "404: Not Found" then
 		return false
 	end
-	if typeof(writefile) == "function" then
-		writefile(path, data)
+	if typeof(writefile) ~= "function" then
+		return false
 	end
-	return true
+	local wrote = pcall(writefile, path, data)
+	return wrote
 end
 
--- The game scripts check for logo.png in the current directory.
-ensureFile("logo.png", "https://raw.githubusercontent.com/7zeps/aurorat/main/logo.png")
+local RAW = "https://raw.githubusercontent.com/7zeps/aurorat/main/"
 
-local url = "https://raw.githubusercontent.com/7zeps/aurorat/main/src/" .. file
+-- The game scripts check for logo.png in the current directory and in aurorat recode/assets.
+ensureFile("logo.png", RAW .. "logo.png")
+ensureFile("aurorat recode/assets/logo.png", RAW .. "logo.png")
+
+-- Hypershot hit/shoot sounds live in aurorat recode/assets/hitsounds.
+if file == "aurorat_hypershot.lua" then
+	for _, name in ipairs(HIT_SOUNDS) do
+		ensureFile("aurorat recode/assets/hitsounds/" .. name, RAW .. "assets/hitsounds/" .. name)
+	end
+end
+
+local url = RAW .. "src/" .. file
 local ok, source = pcall(function()
 	return game:HttpGet(url)
 end)

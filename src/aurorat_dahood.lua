@@ -17895,7 +17895,7 @@ end
 
 function Library:EnsureAllFolders()
     if type(makefolder) ~= "function" or type(isfolder) ~= "function" then return end
-    for _, path in ipairs({ "aurorat recode", "aurorat recode/settings", "aurorat recode/themes", "aurorat recode/assets", "aurorat recode/assets/ui", "aurorat recode/assets/icons", "aurorat recode/assets/audio", "aurorat recode/assets/fonts", "aurorat recode/assets/ue", "aurorat recode/custom", "aurorat recode/addons" }) do
+    for _, path in ipairs({ "aurorat recode", "aurorat recode/settings", "aurorat recode/themes", "aurorat recode/assets", "aurorat recode/assets/ui", "aurorat recode/assets/icons", "aurorat recode/assets/audio", "aurorat recode/assets/hitsounds", "aurorat recode/assets/fonts", "aurorat recode/assets/ue", "aurorat recode/ue", "aurorat recode/ue/assets", "aurorat recode/custom", "aurorat recode/addons", "aurorat recode/aurorat_v3", "aurorat recode/aurorat_v3/settings" }) do
         if not isfolder(path) then makefolder(path) end
     end
 end

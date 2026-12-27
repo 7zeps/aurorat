@@ -2566,7 +2566,36 @@ function Window:Toggle()
 end
 
 local ConfigMemory = {}
-local function configPath(name) return "Blossom/" .. name .. ".json" end
+local CONFIG_FOLDER = "aurorat recode/hypershot"
+local CONFIG_SETTINGS_FOLDER = CONFIG_FOLDER .. "/settings"
+local function ensureFolder(path)
+	if typeof(makefolder) ~= "function" or typeof(isfolder) ~= "function" then return end
+	local current = ""
+	for part in string.gmatch(path, "[^/]+") do
+		current = current == "" and part or (current .. "/" .. part)
+		if not isfolder(current) then pcall(makefolder, current) end
+	end
+end
+local function ensureConfigFolders()
+	ensureFolder("aurorat recode")
+	ensureFolder("aurorat recode/settings")
+	ensureFolder("aurorat recode/themes")
+	ensureFolder("aurorat recode/assets")
+	ensureFolder("aurorat recode/assets/ui")
+	ensureFolder("aurorat recode/assets/icons")
+	ensureFolder("aurorat recode/assets/audio")
+	ensureFolder("aurorat recode/assets/hitsounds")
+	ensureFolder("aurorat recode/assets/fonts")
+	ensureFolder("aurorat recode/assets/ue")
+	ensureFolder("aurorat recode/ue")
+	ensureFolder("aurorat recode/ue/assets")
+	ensureFolder("aurorat recode/custom")
+	ensureFolder("aurorat recode/addons")
+	ensureFolder(CONFIG_FOLDER)
+	ensureFolder(CONFIG_SETTINGS_FOLDER)
+end
+ensureConfigFolders()
+local function configPath(name) return CONFIG_SETTINGS_FOLDER .. "/" .. name .. ".json" end
 
 function Window:_serialize()
 	local data = {}
@@ -2700,8 +2729,8 @@ end
 
 function Window:ListConfigs()
 	local names = {}
-	if typeof(listfiles) == "function" and typeof(isfolder) == "function" and isfolder("Blossom") then
-		for _, path in listfiles("Blossom") do
+	if typeof(listfiles) == "function" and typeof(isfolder) == "function" and isfolder(CONFIG_SETTINGS_FOLDER) then
+		for _, path in listfiles(CONFIG_SETTINGS_FOLDER) do
 			local name = string.match(path, "([^/\\]+)%.json$")
 			if name then table.insert(names, name) end
 		end
@@ -2715,7 +2744,7 @@ end
 function Window:SaveConfig(name)
 	local json = self:_serialize()
 	if typeof(writefile) == "function" then
-		if typeof(isfolder) == "function" and not isfolder("Blossom") then makefolder("Blossom") end
+		ensureConfigFolders()
 		writefile(configPath(name), json)
 	else
 		ConfigMemory[name] = json
@@ -2740,7 +2769,7 @@ function Window:DeleteConfig(name)
 	ConfigMemory[name] = nil
 end
 
-local AUTOLOAD_PATH = "Blossom/autoload.txt"
+local AUTOLOAD_PATH = CONFIG_FOLDER .. "/autoload.txt"
 local AutoloadMemory
 
 local function readAutoload()
@@ -2764,7 +2793,7 @@ local function writeAutoload(name)
 	if typeof(writefile) ~= "function" then
 		AutoloadMemory = name
 	elseif name then
-		if typeof(isfolder) == "function" and not isfolder("Blossom") then makefolder("Blossom") end
+		ensureConfigFolders()
 		writefile(AUTOLOAD_PATH, name)
 	elseif typeof(delfile) == "function" and isfile(AUTOLOAD_PATH) then
 		delfile(AUTOLOAD_PATH)
@@ -3611,11 +3640,17 @@ local function soundPath(name)
 	if cached ~= nil then
 		return cached or nil
 	end
-	if typeof(isfile) ~= "function" or not isfile(name) then
+	local path = "aurorat recode/assets/hitsounds/" .. name
+	if typeof(isfile) ~= "function" then
 		soundAssetCache[name] = false
 		return nil
 	end
-	local ok, asset = pcall(getcustomasset, name)
+	if not isfile(path) and isfile(name) then path = name end
+	if not isfile(path) then
+		soundAssetCache[name] = false
+		return nil
+	end
+	local ok, asset = pcall(getcustomasset, path)
 	soundAssetCache[name] = ok and asset or false
 	if ok then
 		return asset
@@ -6416,8 +6451,8 @@ local function buildInterface()
 	-- Path to the shipped logo, resolved once.
 	local logoAsset = nil
 	pcall(function()
-		if typeof(isfile) == "function" and isfile("logo.png") then
-			logoAsset = getcustomasset("logo.png")
+		if typeof(isfile) == "function" and (isfile("aurorat recode/assets/logo.png") or isfile("logo.png")) then
+			logoAsset = getcustomasset(isfile("aurorat recode/assets/logo.png") and "aurorat recode/assets/logo.png" or "logo.png")
 		end
 	end)
 

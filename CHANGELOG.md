@@ -1,5 +1,10 @@
 # Changelog
 
+~ Workspace folder update (all scripts)
+[+] Loader and every per-game script now create `aurorat recode/` (settings, themes, assets/ui|icons|audio|hitsounds|fonts|ue, ue/assets, custom, addons) in any executor's workspace
+[+] Configs now save to `aurorat recode/<game>/settings/` (remix, funkyfriday, nicosnextbots, hypershot; Da Hood stays `aurorat recode/aurorat_v3/settings/`), autoload at `aurorat recode/<game>/autoload.txt` — old `Blossom/` configs are not migrated
+[+] Loader downloads missing `logo.png` (workspace root and `aurorat recode/assets/logo.png`) and, for Hypershot, the 20 hitsounds into `aurorat recode/assets/hitsounds/`
+
 ~ Aurorat Hypershot Update (v1.0.0)
 
 [+] New game support: Hypershot (place id 100040622766961)
