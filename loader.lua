@@ -1,4 +1,4 @@
--- Aurorat loader: picks the build for this place, run anywhere.
+-- Aurorat loader: picks the build for this place, run anywhere (workspace folder: aurorat recode).
 local FILES = {
 	[6520999642] = "aurorat_remix.lua", -- Basically FNF: Remix
 	[6447798030] = "aurorat_funkyfriday.lua", -- Funky Friday

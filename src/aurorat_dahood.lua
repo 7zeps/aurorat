@@ -17632,7 +17632,7 @@ Library.Signals = Library.Signals or {}
 Library.HudRegistry = Library.HudRegistry or {}
 Library.Registry = Library.Registry or {}
 Library._configProviders = Library._configProviders or {}
-Library.Profile = Library.Profile or "dahood_v3"
+Library.Profile = Library.Profile or "aurorat_v3"
 
 -- Legacy color/font fields used by the feature code; Obsidian keeps them under Library.Scheme.
 do
@@ -19053,7 +19053,7 @@ return SaveManager
         pcall(function() themes:SetLibrary(self) end)
         pcall(function() manager:SetLibrary(self) end)
         pcall(function() themes:SetFolder("aurorat") end)
-        pcall(function() manager:SetFolder("aurorat/" .. (self.Profile or "dahood_v3")) end)
+        pcall(function() manager:SetFolder("aurorat/" .. (self.Profile or "aurorat_v3")) end)
         manager:SetIgnoreIndexes({ "AuroratWatermark", "AuroratKeybindList", "AuroratKeybindMode", "AuroratUIFont" })
         manager:BuildFolderTree()
         local nativeSave = manager.Save
@@ -19119,7 +19119,7 @@ return Library
     
     c.Library = x
     if b and b~=x and not b.Unloaded then pcall(b.Unload,b) end
-    x.Profile = "dahood_v3"
+    x.Profile = "aurorat_v3"
     x:OnUnload(function() LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST)); c:Destroy() end)
     local y=setmetatable({}, {__mode="k"})
     local z=function(z) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));    
