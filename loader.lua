@@ -10,6 +10,27 @@ local file = FILES[game.PlaceId]
 if not file then
 	return warn("Aurorat doesn't support this game yet, but you still can make a suggestion in the discord server, dc.gg/aurorat")
 end
+
+-- Download a file from the repo raw URL into the current directory if it is missing.
+local function ensureFile(path, url)
+	if typeof(isfile) == "function" and isfile(path) then
+		return true
+	end
+	local ok, data = pcall(function()
+		return game:HttpGet(url)
+	end)
+	if not ok or type(data) ~= "string" then
+		return false
+	end
+	if typeof(writefile) == "function" then
+		writefile(path, data)
+	end
+	return true
+end
+
+-- The game scripts check for logo.png in the current directory.
+ensureFile("logo.png", "https://raw.githubusercontent.com/7zeps/aurorat/main/logo.png")
+
 local url = "https://raw.githubusercontent.com/7zeps/aurorat/main/src/" .. file
 local ok, source = pcall(function()
 	return game:HttpGet(url)
