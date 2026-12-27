@@ -1,5 +1,15 @@
 # Changelog
 
+~ Aurorat Hypershot Update (v1.0.0)
+
+[+] New game support: Hypershot (place id 100040622766961)
+[+] Box types: Full, Corner, Horizontal, Vertical
+[+] Config save/load, auto load, unload, delete
+[+] 3D ESP preview using asset rbxassetid://138151705692565
+[+] icons.rest asset icons for tabs, sections, and controls
+[+] Effect test buttons (hit sound, hit effect, hit chams, damage number, shoot sound, weapon sounds, kill FX)
+[+] FOV outline toggle, thickness, and color
+
 ~ New game support: Da Hood (Aurorat v1.0.0)
 # Aimbot & Silent Aim
 [+] Silent aim with FOV circle (separate left/middle/right colors, fill + gradient)
@@ -114,3 +124,4 @@
 ~ Aurorat Da Hood Update (v1.0.4)
 
 [+] Silent FOV fill transparency slider; fill options now only show when fill is enabled
+[*] Skinchanger fixed for most guns (default mesh no longer shows through, skins stay applied after equipping)

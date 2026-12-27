@@ -4,6 +4,7 @@ local FILES = {
 	[6447798030] = "aurorat_funkyfriday.lua", -- Funky Friday
 	[10118559731] = "aurorat_nicosnextbots.lua", -- Nico's Nextbots
 	[2788229376] = "aurorat_dahood.lua", -- Da Hood
+	[100040622766961] = "aurorat_hypershot.lua", -- Hypershot
 }
 local file = FILES[game.PlaceId]
 if not file then

@@ -17895,7 +17895,7 @@ end
 
 function Library:EnsureAllFolders()
     if type(makefolder) ~= "function" or type(isfolder) ~= "function" then return end
-    for _, path in ipairs({ "aurorat", "aurorat/settings" }) do
+    for _, path in ipairs({ "aurorat", "aurorat/settings", "aurorat/themes", "aurorat/assets", "aurorat/assets/ui", "aurorat/assets/icons", "aurorat/assets/audio", "aurorat/assets/fonts", "aurorat/assets/ue", "aurorat/custom", "aurorat/addons" }) do
         if not isfolder(path) then makefolder(path) end
     end
 end
@@ -19276,6 +19276,8 @@ end
         "Silencer",
         "SilencerAR",
         "TacticalShotgun",
+        "Flamethrower",
+        "RPG",
     }
     
     e().u20=function(D) LPH_ATTRIBUTES(VM(NONE));
@@ -19532,7 +19534,8 @@ end
         end
     
         local G = D:FindFirstChild("Default")
-        return G and G:IsA("MeshPart")
+        local H = D:FindFirstChild("Handle")
+        return (G ~= nil) or (H ~= nil and H:IsA("MeshPart"))
     end
     
     e().f15=function(D) LPH_ATTRIBUTES(VM(NONE));
@@ -20549,28 +20552,62 @@ end
         if not D or not e().b19(D) or not e().k2.Enabled then
             return false
         end
-    
+
         local E = e().k15(D)
         if not E or E == "" or E == "Default" then
             return false
         end
-    
-        local F = e().f15(D)
-        if not F then
-            return true
-        end
-    
+
         local G = D:FindFirstChild("Handle")
         local H = G and G:GetAttribute("SkinName")
         if H ~= E then
             return true
         end
-    
-        local I = D:FindFirstChild("CurrentSkin")
-        if I then
-            return I.Transparency >= 1
+
+        local def = D:FindFirstChild("Default")
+        local defPart = nil
+        if def then
+            if def:IsA("BasePart") then
+                defPart = def
+            else
+                defPart = def:FindFirstChildWhichIsA("BasePart", true)
+            end
         end
-    
+
+        local sd = e().o15(D.Name, E)
+        local tex = sd and sd.TextureID
+        local cs = D:FindFirstChild("CurrentSkin")
+
+        if typeof(tex) == "Instance" then
+            if not cs or cs.Transparency >= 1 then
+                return true
+            end
+            if defPart and defPart.Transparency < 1 then
+                return true
+            end
+            return false
+        end
+
+        if type(tex) == "string" then
+            if cs then
+                if defPart and defPart.Transparency >= 1 and cs.Transparency < 1 then
+                    return false
+                end
+                return true
+            end
+            if defPart and defPart:IsA("MeshPart") then
+                return defPart.TextureID ~= tex
+            end
+            return true
+        end
+
+        local F = e().f15(D)
+        if not F then
+            return true
+        end
+        if cs then
+            return cs.Transparency >= 1
+        end
         return F.Transparency >= 1
     end
     
@@ -20653,9 +20690,20 @@ end
             end
         end)
     
-        local E = e().f15(D)
-        if E then
-            h(E:GetPropertyChangedSignal("Transparency"), function() LPH_ATTRIBUTES(VM(NONE),PRESET(FAST));
+        local watched = {}
+        local def = D:FindFirstChild("Default")
+        if def then
+            local defPart = def:IsA("BasePart") and def or def:FindFirstChildWhichIsA("BasePart", true)
+            if defPart then
+                table.insert(watched, defPart)
+            end
+        end
+        local E2 = e().f15(D)
+        if E2 and E2 ~= watched[1] then
+            table.insert(watched, E2)
+        end
+        for _, part in ipairs(watched) do
+            h(part:GetPropertyChangedSignal("Transparency"), function() LPH_ATTRIBUTES(VM(NONE),PRESET(FAST));
                 if not e().k2.Enabled then
                     return
                 end
@@ -20676,74 +20724,103 @@ end
         if not D or not e().b19(D) then
             return
         end
-    
+
         if not E or E == "Default" then
             e().n25(D)
             return
         end
-    
-        local F = e().f15(D)
+
+        local sd = e().o15(D.Name, E)
+        if not sd then
+            return
+        end
+
+        local def = D:FindFirstChild("Default")
+        local F = nil
+        if def then
+            if def:IsA("BasePart") then
+                F = def
+            else
+                F = def:FindFirstChildWhichIsA("MeshPart", true) or def:FindFirstChildWhichIsA("BasePart", true)
+            end
+        end
+        if not F or F.Name == "CurrentSkin" then
+            F = e().f15(D)
+        end
+        if not F or F.Name == "CurrentSkin" then
+            local h = D:FindFirstChild("Handle")
+            F = h and h:IsA("MeshPart") and h or nil
+        end
         if not F then
             return
         end
-    
-        local G = e().g2:FindFirstChild("SkinModules")
-        if not G then
-            return
-        end
-    
-        local H, I = pcall(require, G)
-        if not H or not I then
-            return
-        end
-    
-        local J = e().u25(D.Name)
-        local K = I[D.Name] and I[D.Name][E]
-            or I[J] and I[J][E]
-        if not K then
-            local L = e().u20(D.Name)
-            for M, N in pairs(I) do
-                if type(N) == "table" and e().w36(M, L) then
-                    K = N[E]
-                    break
-                end
-            end
-        end
-        if not K then
-            return
-        end
-    
+
         e().o6(D)
         e().j7(D)
         e().l7(D, F)
-    
-        if typeof(K.TextureID) == "Instance" then
-            local L = K.TextureID:Clone()
-            L.Parent = D
-            L.CFrame = F.CFrame
-            L.Name = "CurrentSkin"
-            local M = Instance.new("Weld")
-            M.Part0 = L
-            M.Part1 = F
-            if typeof(K.CFrame) == "CFrame" then
-                M.C0 = K.CFrame:Inverse()
-            else
-                M.C0 = CFrame.new()
+
+        local tex = sd.TextureID
+        local applied = false
+
+        if typeof(tex) == "Instance" then
+            local mesh = nil
+            if tex:IsA("BasePart") then
+                mesh = tex:Clone()
+            elseif tex:IsA("Model") then
+                local part = tex:FindFirstChildWhichIsA("BasePart", true)
+                if part then
+                    mesh = part:Clone()
+                end
             end
-            M.Parent = L
-            F.Transparency = 1
-        elseif F:IsA("MeshPart") then
-            e().q35(F, K.TextureID)
-            F.Transparency = 0
+            if mesh then
+                local K = typeof(sd.CFrame) == "CFrame" and sd.CFrame or CFrame.new()
+                mesh.Name = "CurrentSkin"
+                mesh.Parent = D
+                mesh.CFrame = F.CFrame * K
+                mesh.Transparency = 0
+                local M = Instance.new("Weld")
+                M.Part0 = mesh
+                M.Part1 = F
+                M.C0 = CFrame.new()
+                M.C1 = K
+                M.Parent = mesh
+                F.Transparency = 1
+                applied = true
+            end
         end
-    
+
+        if not applied and type(tex) == "string" and tex ~= "" then
+            if F:IsA("MeshPart") then
+                e().q35(F, tex)
+                F.Transparency = 0
+                applied = true
+            else
+                local templ = e().c15(D.Name, sd)
+                if templ and templ:IsA("BasePart") and templ ~= F then
+                    local mesh = templ:Clone()
+                    mesh.Name = "CurrentSkin"
+                    mesh.Parent = D
+                    mesh.CFrame = F.CFrame
+                    mesh.Transparency = 0
+                    local M = Instance.new("Weld")
+                    M.Part0 = mesh
+                    M.Part1 = F
+                    M.C0 = CFrame.new()
+                    M.C1 = CFrame.new()
+                    M.Parent = mesh
+                    F.Transparency = 1
+                    applied = true
+                end
+            end
+        end
+
         local L = D:FindFirstChild("Handle")
         if L then
             e().e4(D, L, E)
             L:SetAttribute("SkinName", E)
             e().g4(D, E)
         end
-    
+
         e().z17(D)
     end
     
@@ -20751,17 +20828,10 @@ end
         local applySkin = e().d4
         e().d4 = function(tool, skin)
             if not tool or e().__skinApplying[tool] then return end
-            if skin and skin ~= "Default" then
-                local current = tool:FindFirstChild("CurrentSkin")
-                local handle = tool:FindFirstChild("Handle")
-                if current and handle and handle:GetAttribute("SkinName") == skin then
-                    return
-                end
-            end
             e().__skinApplying[tool] = true
             local ok, err = pcall(applySkin, tool, skin)
             e().__skinApplying[tool] = nil
-            if not ok then (function() end)("[aurorat skin changer] " .. tostring(err)) end
+            if not ok then warn("[aurorat skin changer] " .. tostring(err)) end
         end
     end
 
@@ -21068,25 +21138,38 @@ end
     end)
     
     e().n15=function() LPH_ATTRIBUTES(VM(NONE));
-        if e().f37 ~= nil then
-            if e().f37 == false then
-                return nil
-            end
+        if e().f37 ~= nil and e().f37 ~= false then
             return e().f37
         end
-    
+
+        local now = tick()
+        if e().f37 == false and e().__n15Retry and now - e().__n15Retry < 2 then
+            return nil
+        end
+        e().__n15Retry = now
+
         local D = e().g2:FindFirstChild("SkinModules")
         if not D then
             e().f37 = false
             return nil
         end
-    
+
+        local ident = nil
+        if setthreadidentity and getthreadidentity then
+            ident = getthreadidentity()
+            if ident ~= 2 then
+                setthreadidentity(2)
+            end
+        end
         local E, F = pcall(require, D)
+        if ident ~= nil and ident ~= 2 and setthreadidentity then
+            setthreadidentity(ident)
+        end
         if not E or type(F) ~= "table" then
             e().f37 = false
             return nil
         end
-    
+
         e().f37 = F
         return F
     end
@@ -21429,8 +21512,10 @@ end
                 local H = e().l15(D, F)
                 if H then
                     local I = H:Clone()
-                    if I:IsA("MeshPart") or I:IsA("Part") then
+                    if I:IsA("MeshPart") then
                         I.TextureID = G.TextureID
+                    end
+                    if I:IsA("BasePart") then
                         I.Transparency = 0
                     end
                     return e().f41(D, I)
@@ -21617,6 +21702,18 @@ end
         if E:IsA("BasePart") then return E end
         if E:IsA("Model") then
             return E:FindFirstChildWhichIsA("MeshPart",true) or E.PrimaryPart or E:FindFirstChildWhichIsA("BasePart",true)
+        end
+        if E:IsA("Tool") then
+            local def=E:FindFirstChild("Default")
+            if def then
+                if def:IsA("BasePart") then return def end
+                local p=def:FindFirstChildWhichIsA("MeshPart",true) or def:FindFirstChildWhichIsA("BasePart",true)
+                if p then return p end
+            end
+            for _,ch in ipairs(E:GetChildren()) do
+                if ch:IsA("MeshPart") and ch.Name~="CurrentSkin" then return ch end
+            end
+            return nil
         end
         return D(E)
     end
@@ -30463,7 +30560,8 @@ end
         orbTexture="rbxasset://textures/particles/smoke_main.dds"
         if type(writefile)=="function"and type(getcustomasset)=="function"then
             local ok,result=pcall(function()
-                local path="aurorat_orb_glow_v1.png"
+                for _,folder in ipairs({"aurorat","aurorat/assets","aurorat/assets/icons"})do if not isfolder(folder)then makefolder(folder)end end
+                local path="aurorat/assets/icons/aurorat_orb_glow_v1.png"
                 writefile(path,"\137\080\078\071\013\010\026\010\000\000\000\013\073\072\068\082\000\000\000\064\000\000\000\064\008\006\000\000\000\170\105\113\222\000\000\006\224\073\068\065\084\120\218\237\091\107\104\150\101\024\182\195\058\204\214\210\111\238\032\155\186\237\219\088\155\110\058\119\170\049\182\177\116\140\233\096\147\137\050\146\064\033\033\153\157\172\048\041\130\032\034\162\064\232\071\032\004\069\253\233\095\068\132\129\063\166\205\065\086\036\025\074\132\100\007\009\236\032\102\105\233\221\115\177\235\134\219\135\247\253\190\119\039\163\246\252\184\224\221\251\220\207\243\188\215\117\159\158\125\223\247\046\024\029\147\005\243\025\215\107\163\027\166\137\255\180\000\150\200\141\030\110\138\129\111\055\231\098\092\015\210\074\238\102\131\156\024\088\027\095\148\057\017\099\182\137\091\210\150\236\045\196\173\009\161\246\057\158\032\190\024\255\186\000\113\196\115\060\194\183\025\220\158\005\214\214\010\146\051\023\066\204\022\249\040\226\062\225\092\098\097\022\168\157\047\072\156\016\051\018\097\038\228\051\017\247\009\223\065\228\017\119\198\064\199\213\222\023\036\155\016\115\046\064\148\215\163\136\047\052\132\149\092\190\195\093\196\162\024\232\120\190\039\138\021\195\023\098\070\209\048\093\242\234\245\108\196\243\013\225\197\014\041\135\002\098\137\007\189\159\162\237\034\079\140\076\066\104\052\076\089\132\217\036\111\137\043\233\148\033\091\232\080\228\080\236\080\018\131\098\218\020\026\081\082\070\012\043\196\172\136\048\029\242\126\200\171\215\125\226\074\090\009\047\117\040\117\040\035\150\121\208\251\165\180\085\065\084\012\095\008\141\134\168\148\072\044\194\084\010\158\079\094\067\062\207\132\250\098\122\077\137\043\105\016\092\238\080\238\080\225\080\073\164\009\253\187\130\054\203\057\071\197\080\033\010\184\135\166\070\158\073\137\056\017\102\036\064\092\216\251\228\213\235\150\120\153\033\013\114\085\014\213\014\053\014\119\019\181\132\254\093\067\155\042\206\081\049\202\060\033\052\026\226\068\200\073\042\066\210\086\151\137\188\122\189\136\097\091\106\136\167\073\008\228\234\028\086\057\212\059\052\056\172\118\088\067\172\230\189\122\218\212\113\078\053\215\080\033\074\185\071\145\137\134\076\034\100\109\145\217\242\094\091\157\159\243\081\228\213\235\043\232\061\037\190\146\228\026\029\154\028\154\029\090\029\218\060\180\114\172\137\182\013\156\171\066\084\114\109\141\134\056\017\108\077\208\022\025\091\015\146\230\125\018\242\203\232\169\042\134\178\018\095\235\208\226\112\143\067\187\067\135\067\167\067\151\135\078\142\181\211\182\133\115\085\136\026\174\093\206\189\146\136\144\181\030\036\013\125\219\234\052\231\125\242\021\244\084\045\067\185\145\036\238\037\049\144\236\113\088\239\208\235\208\231\161\151\099\061\180\237\224\220\022\174\085\207\181\171\185\151\047\130\214\004\219\034\179\166\066\082\239\231\122\173\046\021\067\190\142\030\107\098\088\131\068\183\195\058\146\220\224\048\224\048\232\048\228\176\137\024\226\189\001\218\244\113\078\055\215\104\227\154\013\220\035\074\132\148\215\034\115\147\068\065\082\239\107\232\107\171\043\100\049\042\099\072\090\242\205\244\028\066\250\062\146\217\072\130\195\014\091\118\143\201\136\195\253\014\219\008\092\143\096\140\054\131\156\211\199\053\058\185\102\179\039\066\057\159\161\132\207\164\045\210\166\066\198\040\152\170\247\053\244\139\089\145\087\048\047\107\061\242\093\012\231\126\146\217\012\130\015\143\201\003\143\028\150\029\143\030\150\157\143\029\145\135\030\063\034\187\000\092\227\030\198\096\067\049\054\115\110\063\215\234\242\068\168\229\222\043\248\044\197\038\021\018\071\065\148\000\153\188\175\189\126\041\219\082\037\139\083\061\067\212\146\071\040\111\114\100\182\130\148\035\248\160\035\059\250\228\184\236\217\123\084\246\238\155\144\103\159\153\144\231\000\092\227\030\198\096\003\091\010\177\149\041\178\193\019\161\137\123\214\240\025\150\243\153\010\077\042\196\069\065\172\000\073\188\191\132\074\219\208\095\201\034\213\198\080\181\228\071\156\087\183\195\203\079\141\203\019\032\251\252\039\242\210\139\159\202\254\151\063\147\215\095\249\092\014\000\184\198\061\140\193\006\182\152\131\185\140\006\043\066\039\247\106\228\222\054\021\138\249\140\137\163\032\078\000\123\232\209\182\231\123\063\205\030\221\192\074\221\193\124\237\055\228\119\236\249\088\118\063\125\084\246\129\028\136\190\118\092\222\057\112\066\222\123\243\164\028\124\251\148\028\002\112\141\123\024\131\013\108\049\007\115\177\134\017\161\159\123\116\112\207\006\062\067\058\034\010\180\045\230\122\231\130\140\002\068\133\191\086\126\155\251\214\251\107\025\150\221\044\090\131\008\093\120\015\004\016\222\047\028\147\087\247\127\033\111\189\241\149\124\240\238\215\050\254\254\105\249\242\163\051\242\205\161\239\228\012\128\107\220\195\024\108\096\139\057\152\075\017\182\051\029\006\185\071\055\247\092\235\069\129\173\005\218\017\050\166\065\084\245\183\007\031\063\252\075\216\122\042\035\188\191\142\149\123\051\242\023\033\012\047\130\008\060\011\079\131\228\216\015\242\227\177\159\228\226\241\115\034\039\126\158\004\174\113\015\099\176\129\045\230\096\046\214\192\090\088\147\133\113\035\247\242\163\160\146\207\086\018\145\006\246\096\116\077\055\072\146\255\249\166\245\105\248\087\177\021\053\242\212\214\101\188\063\130\034\134\060\070\040\195\155\032\244\225\183\114\114\226\172\252\006\194\167\207\139\124\127\065\228\236\239\147\192\053\238\097\012\054\176\197\028\204\197\026\088\011\107\050\021\052\010\186\184\119\035\159\165\202\075\131\197\222\193\040\178\014\036\201\127\123\240\177\225\191\138\213\184\157\167\055\020\169\097\122\127\020\197\012\249\140\144\134\087\065\236\212\047\147\100\207\253\033\114\254\146\200\133\203\147\192\053\238\097\012\054\176\197\028\204\197\026\088\011\107\050\010\134\185\087\015\247\110\226\179\216\052\040\242\186\065\108\029\136\019\192\111\127\005\166\250\087\152\214\215\204\080\092\207\083\220\022\020\045\180\051\120\014\097\140\188\070\104\195\187\032\248\235\159\034\023\255\018\185\244\183\200\229\043\147\192\053\238\097\012\054\176\197\028\204\197\026\088\011\107\098\109\030\150\006\184\103\007\159\065\091\098\133\233\006\005\049\237\048\086\128\184\002\168\135\031\061\249\217\252\111\101\091\234\053\225\191\019\061\029\109\013\149\029\158\068\126\035\196\225\101\016\005\233\043\087\175\005\238\097\012\054\176\197\028\204\197\026\088\011\107\098\109\147\006\189\220\187\213\171\003\122\050\180\135\162\216\066\152\084\128\168\002\184\154\253\088\243\127\008\071\090\156\234\080\189\017\186\104\111\168\240\040\114\240\044\066\029\222\006\225\171\030\112\015\099\176\129\045\230\096\046\214\192\090\088\019\107\099\015\254\239\160\117\160\141\207\146\169\016\206\170\000\105\030\067\215\120\002\160\247\111\067\197\070\206\226\128\131\066\134\054\135\144\070\177\067\190\171\247\163\004\192\024\108\096\139\057\152\139\053\176\022\235\192\046\236\193\051\129\021\096\013\159\041\029\004\184\014\002\204\203\020\152\023\069\112\222\183\193\112\016\010\071\225\121\252\207\208\188\255\119\056\124\032\018\062\018\011\031\138\134\143\197\195\023\035\225\171\177\240\229\104\248\122\060\252\064\034\252\068\038\252\072\042\252\076\046\252\080\050\252\084\054\252\088\058\252\092\062\188\048\017\094\153\009\047\077\133\215\230\194\139\147\225\213\217\240\242\244\255\255\245\249\127\000\023\094\003\047\255\055\057\038\000\000\000\000\073\069\078\068\174\066\096\130")
                 return getcustomasset(path)
             end)
@@ -31516,7 +31614,8 @@ do
         local asset=getcustomasset or getsynasset
         if type(asset)~="function"or type(writefile)~="function"then return end
         local ok,result=pcall(function()
-            local path="aurorat_desync_"..style.."_v6.png"
+            for _,folder in ipairs({"aurorat","aurorat/assets","aurorat/assets/icons"})do if not isfolder(folder)then makefolder(folder)end end
+            local path="aurorat/assets/icons/aurorat_desync_"..style.."_v6.png"
             local data=style=="juju"and iconData or symbolData[style]
             if not data then return end
             writefile(path,decode64(data))
@@ -33679,7 +33778,7 @@ local function installAuroratDamageNumbers(hit,cfg,library2,gui)
     local fortniteFont
     do
         local ok,font=pcall(function()
-            local dir="aurorat/dahood_v3/fonts/"
+            local dir="aurorat/assets/fonts/"
             if not isfolder(dir)then makefolder(dir)end
             local ttfPath=dir.."burbankbigcondensedblack.otf"
             if not isfile(ttfPath)then writefile(ttfPath,base64decode(BURBANK_B64))end
