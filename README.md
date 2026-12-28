@@ -34,3 +34,8 @@ Hypershot
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/7zeps/aurorat/main/src/aurorat_hypershot.lua"))()
 ```
+
+Zee Hood
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/7zeps/aurorat/main/src/aurorat_zeehood.lua"))()
+```

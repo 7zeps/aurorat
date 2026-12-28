@@ -5,6 +5,18 @@
 [+] Configs now save to `aurorat recode/<game>/settings/` (remix, funkyfriday, nicosnextbots, hypershot; Da Hood stays `aurorat recode/aurorat_v3/settings/`), autoload at `aurorat recode/<game>/autoload.txt` — old `Blossom/` configs are not migrated
 [+] Loader downloads missing `logo.png` (workspace root and `aurorat recode/assets/logo.png`) and, for Hypershot, the 20 hitsounds into `aurorat recode/assets/hitsounds/`
 
+~ Aurorat Zee Hood Update (v1.0.0)
+
+[+] New game support: Zee Hood (place id 138014591158268)
+[+] Blossom interface with Aurorat sidebar/watermark logo, saved configs in `aurorat recode/zeehood/`
+[+] Zee Hood anticheat bypass (Detected/Kill/debug.info hooks, identity handling)
+[+] Silent aim: FOV size, fill color/transparency, gradient fill, spin speed/direction, inner + outer FOV outlines with width/color, hitparts selector, sticky aim + keybind, FOV placement, prediction
+[+] Aimbot: hitpart selector, smoothness 0-1, prediction, FOV circle/outline, optional hold keybind
+[+] Ragebot: gun selection, multi-target selection + search, view/stomp/random rotation settings, stomp height, weld stomp, random strafe distance, no strafe, auto-buy armor, status indicator with color
+[+] Zee Hood ShootGun remote interception for silent aim / aimbot / ragebot, live ReloadRequested + Reload remote support
+[+] Visuals: active-target Highlight, tracer, KO check, grab check, wall check
+[+] Zee Hood desync CFrame hook and anti-detection cleanup on unload
+
 ~ Aurorat Hypershot Update (v1.0.0)
 
 [+] New game support: Hypershot (place id 100040622766961)

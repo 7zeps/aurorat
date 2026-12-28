@@ -5,6 +5,7 @@ local FILES = {
 	[10118559731] = "aurorat_nicosnextbots.lua", -- Nico's Nextbots
 	[2788229376] = "aurorat_dahood.lua", -- Da Hood
 	[100040622766961] = "aurorat_hypershot.lua", -- Hypershot
+	[138014591158268] = "aurorat_zeehood.lua", -- Zee Hood
 }
 local PROFILES = {
 	["aurorat_remix.lua"] = "remix",
@@ -12,6 +13,7 @@ local PROFILES = {
 	["aurorat_nicosnextbots.lua"] = "nicosnextbots",
 	["aurorat_dahood.lua"] = "aurorat_v3",
 	["aurorat_hypershot.lua"] = "hypershot",
+	["aurorat_zeehood.lua"] = "zeehood",
 }
 local HIT_SOUNDS = {
 	"AmongUs.mp3", "Bameware.mp3", "Bonk.mp3", "Bow.mp3", "Bubble.mp3",
