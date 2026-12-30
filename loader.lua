@@ -4,16 +4,29 @@ local FILES = {
 	[6447798030] = "aurorat_funkyfriday.lua", -- Funky Friday
 	[10118559731] = "aurorat_nicosnextbots.lua", -- Nico's Nextbots
 	[2788229376] = "aurorat_dahood.lua", -- Da Hood
+	[78246366006885] = "aurorat_gunfight.lua", -- GUNFIGHT
 	[100040622766961] = "aurorat_hypershot.lua", -- Hypershot
 	[138014591158268] = "aurorat_zeehood.lua", -- Zee Hood
+	[74249038520828] = "aurorat_strafe.lua", -- STRAFE FPS: Beginner (PC & Console)
+	[87112530596739] = "aurorat_strafe.lua", -- STRAFE FPS: Casual (PC & Console)
+	[109020905733214] = "aurorat_strafe.lua", -- STRAFE FPS
+	[71844878339984] = "aurorat_strafe.lua", -- STRAFE FPS: Casual (Mobile)
+	[75011364376233] = "aurorat_strafe.lua", -- STRAFE FPS: Beginner (Mobile)
+	[91597066346541] = "aurorat_strafe.lua", -- STRAFE FPS: Beginner (Console)
+	[102877964026974] = "aurorat_strafe.lua", -- STRAFE FPS: Casual (Console)
+	[116118286829936] = "aurorat_strafe.lua", -- STRAFE FPS: Nuketown 24/7
+	[117605306053829] = "aurorat_strafe.lua", -- STRAFE FPS: Duels
+	[133687195677358] = "aurorat_strafe.lua", -- STRAFE FPS: Casual (Crossplay)
 }
 local PROFILES = {
 	["aurorat_remix.lua"] = "remix",
 	["aurorat_funkyfriday.lua"] = "funkyfriday",
 	["aurorat_nicosnextbots.lua"] = "nicosnextbots",
 	["aurorat_dahood.lua"] = "aurorat_v3",
+	["aurorat_gunfight.lua"] = "gunfight",
 	["aurorat_hypershot.lua"] = "hypershot",
 	["aurorat_zeehood.lua"] = "zeehood",
+	["aurorat_strafe.lua"] = "strafe",
 }
 local HIT_SOUNDS = {
 	"AmongUs.mp3", "Bameware.mp3", "Bonk.mp3", "Bow.mp3", "Bubble.mp3",

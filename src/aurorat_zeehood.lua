@@ -3400,6 +3400,8 @@ local State = {
 	silentFov = 400,
 	silentFovPlacement = "mouse",
 	silentPrediction = 0,
+	manipulation = false,
+	manipTargetPart = nil,
 
 	silentFovFill = true,
 	silentFovColor = Color3.fromRGB(255, 255, 255),
@@ -3435,6 +3437,7 @@ local State = {
 	aimbotTargetChar = nil,
 
 	ragebot = false,
+	ragebotManipulation = true,
 	ragebotColor = Color3.fromRGB(255, 255, 255),
 	ragebotStatus = "Idle",
 	ragebotViewing = false,
@@ -3465,6 +3468,7 @@ local State = {
 	currentHighlight = nil,
 	currentHighlightCharacter = nil,
 	cameraPosition = nil,
+	lastShotHookAt = 0,
 }
 
 Aurorat.State = State
@@ -3766,10 +3770,7 @@ local silentTargetConfig = {
 	end,
 }
 
-local function getSilentTarget()
-	if not State.silentAim then
-		return nil, nil
-	end
+local function findSilentTarget()
 	silentTargetConfig.sticky = State.silentSticky
 	silentTargetConfig.lockedPlayer = State.silentStickyPlayer
 	silentTargetConfig.hitparts = State.silentHitparts
@@ -3777,6 +3778,13 @@ local function getSilentTarget()
 	silentTargetConfig.radius = State.silentFov
 	silentTargetConfig.placement = State.silentFovPlacement
 	return getClosestTarget(silentTargetConfig)
+end
+
+local function getSilentTarget()
+	if not State.silentAim then
+		return nil, nil
+	end
+	return findSilentTarget()
 end
 
 local function isAimbotActive()
@@ -3804,23 +3812,24 @@ local function getAimbotTarget()
 	return getClosestTarget(aimbotTargetConfig)
 end
 
+local function isPartValid(part)
+	return part ~= nil and part.Parent ~= nil
+end
+
 local function getCachedShootTarget()
-	if State.ragebot and State.ragebotTargetPart then
-		return State.ragebotTargetPart, 0
+	if State.ragebot and isPartValid(State.ragebotTargetPart) then
+		return State.ragebotTargetPart, 0, "ragebot", State.ragebotManipulation ~= false
 	end
-	if isAimbotActive() then
-		local aimPart = State.aimbotTargetPart
-		if aimPart then
-			return aimPart, State.aimbotPrediction
-		end
+	if isAimbotActive() and isPartValid(State.aimbotTargetPart) then
+		return State.aimbotTargetPart, State.aimbotPrediction, "aimbot", State.manipulation == true
 	end
-	if State.silentAim then
-		local silentPart = State.silentTargetPart
-		if silentPart then
-			return silentPart, State.silentPrediction
-		end
+	if State.silentAim and isPartValid(State.silentTargetPart) then
+		return State.silentTargetPart, State.silentPrediction, "silent", State.manipulation == true
 	end
-	return nil, nil
+	if State.manipulation and isPartValid(State.manipTargetPart) then
+		return State.manipTargetPart, State.silentPrediction, "manipulation", true
+	end
+	return nil, nil, nil, false
 end
 
 local function findRagebotPart(player)
@@ -3866,6 +3875,45 @@ local function predictedPosition(part, prediction)
 	return position
 end
 
+local MANIPULATION_OFFSETS = {
+	Vector3.new(0, 5, 0),
+	Vector3.new(0, 4, 0),
+	Vector3.new(0, 3, 0),
+	Vector3.new(4, 0, 0),
+	Vector3.new(-4, 0, 0),
+	Vector3.new(0, 0, 4),
+	Vector3.new(0, 0, -4),
+	Vector3.new(4, 4, 0),
+	Vector3.new(-4, 4, 0),
+	Vector3.new(0, 4, 4),
+	Vector3.new(0, 4, -4),
+	Vector3.new(3, 2, 3),
+	Vector3.new(-3, 2, 3),
+	Vector3.new(3, 2, -3),
+	Vector3.new(-3, 2, -3),
+}
+
+local function findManipulationOrigin(part, position)
+	local ignore = {}
+	if localPlayer.Character then
+		ignore[#ignore + 1] = localPlayer.Character
+	end
+	if part and part.Parent then
+		ignore[#ignore + 1] = part.Parent
+	end
+	local params = RaycastParams.new()
+	params.FilterType = RAYCAST_EXCLUDE
+	params.FilterDescendantsInstances = ignore
+	params.IgnoreWater = true
+	for _, offset in ipairs(MANIPULATION_OFFSETS) do
+		local candidate = position + offset
+		if not workspaceService:Raycast(position, offset, params) then
+			return candidate
+		end
+	end
+	return position + Vector3.new(0, 6, 0)
+end
+
 local function applyShootTarget(params, part, prediction)
 	if type(params) ~= "table" or not part or not part.Parent then
 		return
@@ -3890,23 +3938,11 @@ local function applyShootTarget(params, part, prediction)
 end
 
 local function getActiveShootTarget()
-	local ragebotPart = getRagebotTargetPart()
-	if ragebotPart then
-		return ragebotPart, 0
+	local part, prediction, source, wallbang = getCachedShootTarget()
+	if part and part.Parent then
+		return part, prediction, source, wallbang
 	end
-	if isAimbotActive() then
-		local aimPart = State.aimbotTargetPart
-		if aimPart and aimPart.Parent then
-			return aimPart, State.aimbotPrediction
-		end
-	end
-	if State.silentAim then
-		local silentPart = getSilentTarget()
-		if silentPart then
-			return silentPart, State.silentPrediction
-		end
-	end
-	return nil, nil
+	return nil, nil, nil, false
 end
 
 local function redirectShoot(params)
@@ -3918,6 +3954,9 @@ end
 
 local remoteHookInstalled = false
 
+-- Fallback for gun clients that do not route through GunHandler.GetAim/Trace.
+-- If our gun-handler hooks already redirected this shot, the remote args are
+-- already valid and are passed through untouched.
 local function installRemoteHook()
 	if remoteHookInstalled then
 		return true
@@ -3930,54 +3969,92 @@ local function installRemoteHook()
 		return false
 	end
 	local oldNamecall = nil
-	local inNamecall = false
 	local ok = pcall(function()
 		oldNamecall = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
-			if inNamecall then
+			local method = getnamecallmethod()
+			if method ~= "FireServer" or self ~= shootRemote then
 				return oldNamecall(self, ...)
 			end
-			local method = getnamecallmethod()
-			if method == "FireServer" and self == shootRemote then
-				local argumentCount = select("#", ...)
-				if argumentCount == 12 and select(1, ...) == "ShootGun" then
-					local args = { ... }
-					inNamecall = true
-					pcall(function()
-						local part, prediction = getCachedShootTarget()
-						if not part then
-							return
-						end
-						local position = predictedPosition(part, prediction)
-						local origin = args[3]
-						if typeof(origin) ~= "Vector3" then
-							origin = State.cameraPosition or position
-						end
-						local direction = position - origin
-						local distance = direction.Magnitude
-						if distance < 0.001 then
-							return
-						end
-						local unit = direction / distance
-						local oldRange = tonumber(args[8]) or 0
-						local range = math.max(oldRange, distance + 25)
-						args[5] = position
-						args[6] = part
-						args[7] = Vector3.new(0, 1, 0)
-						args[8] = range
-						args[10] = origin + unit * range
-						args[11] = part
-						if type(args[12]) == "table" then
-							args[12][1] = State.cameraPosition or origin
-							args[12][2] = origin
-							args[12][3] = unit
-							args[12][4] = origin + unit * math.min(math.max(oldRange, distance), 2000)
-						end
-					end)
-					inNamecall = false
-					return oldNamecall(self, table.unpack(args, 1, 12))
+			local argumentCount = select("#", ...)
+			if argumentCount ~= 12 or select(1, ...) ~= "ShootGun" then
+				return oldNamecall(self, ...)
+			end
+			local handledByGunHooks = os.clock() - (State.lastShotHookAt or 0) < 0.25
+			local part, prediction, source, wallbang = getCachedShootTarget()
+			if not part then
+				return oldNamecall(self, ...)
+			end
+			if handledByGunHooks and not wallbang then
+				return oldNamecall(self, ...)
+			end
+			if not wallbang then
+				local visible = false
+				if source == "aimbot" then
+					visible = State.aimbotTargetVisible == true
+				elseif source == "silent" then
+					visible = State.silentTargetVisible == true
+				elseif source == "manipulation" then
+					visible = State.manipTargetVisible == true
+				end
+				if not visible then
+					return oldNamecall(self, ...)
 				end
 			end
-			return oldNamecall(self, ...)
+
+			local args = table.pack(...)
+			local position = predictedPosition(part, prediction)
+			local origin = args[3]
+			if typeof(origin) ~= "Vector3" then
+				origin = State.cameraPosition or position
+			end
+			local direction = position - origin
+			local distance = direction.Magnitude
+			if distance < 0.001 then
+				return oldNamecall(self, ...)
+			end
+			local unit = direction / distance
+			local range = tonumber(args[8]) or 250
+
+			if wallbang then
+				-- Manipulation: move the client-supplied bullet origin next to the
+				-- target so the server's own trace starts past any walls.
+				local forgedOrigin = State.manipOrigin
+				if typeof(forgedOrigin) ~= "Vector3" or (forgedOrigin - position).Magnitude > 24 then
+					forgedOrigin = position + Vector3.new(0, 6, 0)
+				end
+				local forgedDirection = position - forgedOrigin
+				local forgedDistance = forgedDirection.Magnitude
+				local forgedUnit = forgedDistance > 0.001 and (forgedDirection / forgedDistance) or unit
+				args[3] = forgedOrigin
+				args[5] = position
+				args[6] = part
+				args[7] = Vector3.new(0, 1, 0)
+				args[8] = range
+				args[10] = forgedOrigin + forgedUnit * range
+			else
+				args[5] = position
+				args[6] = part
+				args[7] = Vector3.new(0, 1, 0)
+				args[8] = range
+				args[10] = origin + unit * range
+			end
+
+			local camera = workspace.CurrentCamera
+			local cameraPosition = camera and camera.CFrame.Position or origin
+			local viewDirection = position - cameraPosition
+			if viewDirection.Magnitude > 0.001 then
+				viewDirection = viewDirection.Unit
+			else
+				viewDirection = unit
+			end
+			if type(args[12]) == "table" then
+				args[12][1] = cameraPosition
+				args[12][2] = cameraPosition
+				args[12][3] = viewDirection
+				args[12][4] = position
+			end
+			State.lastShotHookAt = os.clock()
+			return oldNamecall(self, table.unpack(args, 1, argumentCount))
 		end))
 	end)
 	if ok and typeof(oldNamecall) == "function" then
@@ -4023,16 +4100,119 @@ local function installShootHook()
 	if not ok or type(handler) ~= "table" or type(handler.Shoot) ~= "function" then
 		return false
 	end
-	local originalShoot = handler.Shoot
-	local wrapper = newcclosure(function(params)
-		local okWrap = pcall(redirectShoot, params)
-		return originalShoot(params)
+
+	local installed = {}
+	local function hookHandlerFunction(name, factory)
+		local original = handler[name]
+		if type(original) ~= "function" then
+			return false
+		end
+		local wrapper = newcclosure(factory(original))
+		handler[name] = wrapper
+		installed[name] = { original = original, wrapper = wrapper }
+		return true
+	end
+
+	-- Aim direction used by GunClient to compute the remote aim point.
+	hookHandlerFunction("GetAim", function(originalGetAim)
+		return function(...)
+			local packed = table.pack(...)
+			local originalDirection, originalDistance
+			pcall(function()
+				originalDirection, originalDistance = originalGetAim(table.unpack(packed, 1, packed.n))
+			end)
+			local origin = ...
+			local part, prediction = getActiveShootTarget()
+			if part and typeof(origin) == "Vector3" then
+				local position = predictedPosition(part, prediction)
+				local direction = position - origin
+				local distance = direction.Magnitude
+				if distance > 0.001 then
+					State.lastShotHookAt = os.clock()
+					return direction / distance, distance
+				end
+			end
+			return originalDirection, originalDistance
+		end
 	end)
-	handler.Shoot = wrapper
+
+	-- Trace produces the exact hit position / hit part / normal sent to the server.
+	hookHandlerFunction("Trace", function(originalTrace)
+		return function(params)
+			if params and params.Shooter and params.Shooter ~= localPlayer.Character then
+				return originalTrace(params)
+			end
+			local hit = false
+			local hitPosition, hitPart, hitNormal
+			pcall(function()
+				local part, prediction, _, wallbang = getActiveShootTarget()
+				if not part then
+					return
+				end
+				if wallbang or isVisible(part, part.Parent) then
+					hitPosition = predictedPosition(part, prediction)
+					hitPart = part
+					hitNormal = Vector3.new(0, 1, 0)
+					hit = true
+					State.lastShotHookAt = os.clock()
+					if wallbang then
+						State.manipOrigin = findManipulationOrigin(part, hitPosition)
+					end
+				end
+			end)
+			if hit then
+				return hitPosition, hitPart, hitNormal
+			end
+			return originalTrace(params)
+		end
+	end)
+
+	-- ViewData stays consistent with the redirected aim so the server sees a normal shot.
+	hookHandlerFunction("ViewData", function(originalViewData)
+		return function(...)
+			local part, prediction = getActiveShootTarget()
+			if part then
+				local camera = workspace.CurrentCamera
+				if camera then
+					local cameraPosition = camera.CFrame.Position
+					local targetPosition = predictedPosition(part, prediction)
+					local direction = targetPosition - cameraPosition
+					local distance = direction.Magnitude
+					local unit = distance > 0.001 and (direction / distance) or camera.CFrame.LookVector
+					State.lastShotHookAt = os.clock()
+					return { cameraPosition, cameraPosition, unit, targetPosition }
+				end
+			end
+			return originalViewData(...)
+		end
+	end)
+
+	-- Local bullet beam / sound / effects follow the same redirected hit.
+	hookHandlerFunction("Shoot", function(originalShoot)
+		return function(params)
+			if type(params) ~= "table" or (params.Shooter ~= nil and params.Shooter ~= localPlayer.Character) then
+				return originalShoot(params)
+			end
+			pcall(function()
+				redirectShoot(params)
+			end)
+			return originalShoot(params)
+		end
+	end)
+
+	if not installed.Shoot then
+		for name, info in pairs(installed) do
+			handler[name] = info.original
+		end
+		return false
+	end
+
 	shootHookInstalled = true
 	onCleanup(function()
-		if handler.Shoot == wrapper then
-			handler.Shoot = originalShoot
+		for name, info in pairs(installed) do
+			if handler[name] == info.wrapper then
+				handler[name] = info.original
+			end
 		end
 	end)
 	return true
@@ -4090,12 +4270,17 @@ local function initDesync()
 		local hrp = humanoid and humanoid.RootPart or character:FindFirstChild("HumanoidRootPart")
 		if not hrp then
 			desync.hrp = nil
+			desync.realCF = nil
 			return
 		end
 		desync.hrp = hrp
+		if desync.targetCF == nil then
+			desync.realCF = nil
+			return
+		end
 		local realCF = hrp.CFrame
 		desync.realCF = realCF
-		hrp.CFrame = desync.targetCF or realCF
+		hrp.CFrame = desync.targetCF
 		runService.RenderStepped:Wait()
 		if hrp and hrp.Parent then
 			hrp.CFrame = realCF
@@ -4752,6 +4937,9 @@ local function updateVisuals(dt)
 			if silentPart then
 				activePart, activePlayer = silentPart, silentPlayer
 			end
+		elseif State.manipulation and State.manipTargetPart and State.manipTargetPart.Parent then
+			activePart = State.manipTargetPart
+			activePlayer = playersService:GetPlayerFromCharacter(activePart.Parent)
 		end
 	end
 	local activeCharacter = activePlayer and activePlayer.Character or (activePart and activePart.Parent) or nil
@@ -4809,15 +4997,33 @@ end
 local function updateAimbot(dt)
 	local currentCamera = workspace.CurrentCamera
 	State.cameraPosition = currentCamera and currentCamera.CFrame.Position or nil
-	if State.silentAim then
-		local silentPart = getSilentTarget()
-		State.silentTargetPart = silentPart
+	if State.silentAim or State.manipulation then
+		local part = findSilentTarget()
+		local visible = part ~= nil and isVisible(part, part.Parent)
+		if State.silentAim then
+			State.silentTargetPart = part
+			State.silentTargetVisible = visible
+		else
+			State.silentTargetPart = nil
+			State.silentTargetVisible = false
+		end
+		if State.manipulation then
+			State.manipTargetPart = part
+			State.manipTargetVisible = visible
+		else
+			State.manipTargetPart = nil
+			State.manipTargetVisible = false
+		end
 	else
 		State.silentTargetPart = nil
+		State.silentTargetVisible = false
+		State.manipTargetPart = nil
+		State.manipTargetVisible = false
 	end
 	if isAimbotActive() then
 		local part = getAimbotTarget()
 		State.aimbotTargetPart = part
+		State.aimbotTargetVisible = part ~= nil and isVisible(part, part.Parent)
 		if part then
 			State.aimbotTargetChar = part.Parent
 			local camera = workspace.CurrentCamera
@@ -4832,6 +5038,7 @@ local function updateAimbot(dt)
 		end
 	else
 		State.aimbotTargetPart = nil
+		State.aimbotTargetVisible = false
 		State.aimbotTargetChar = nil
 	end
 	updateVisuals(dt)
@@ -5165,6 +5372,7 @@ local function buildInterface()
 			State.silentAim = value
 			if not value then
 				State.silentStickyPlayer = nil
+				State.silentTargetPart = nil
 			end
 		end,
 	})
@@ -5232,6 +5440,17 @@ local function buildInterface()
 			State.silentPrediction = value
 		end,
 	})
+	silentMain:Toggle({
+		Name = "Manipulation",
+		Default = State.manipulation,
+		Callback = function(value)
+			State.manipulation = value
+			if not value then
+				State.manipTargetPart = nil
+			end
+		end,
+	})
+	silentMain:Label({ Name = "Redirects shots through walls to Silent Aim FOV/hitpart target." })
 
 	silentFov:Label({ Name = "Fill" })
 	silentFov:Toggle({
@@ -5592,6 +5811,13 @@ local function buildInterface()
 		Default = State.autoBuyArmor,
 		Callback = function(value)
 			State.autoBuyArmor = value
+		end,
+	})
+	ragebotSection:Toggle({
+		Name = "Manipulation",
+		Default = State.ragebotManipulation,
+		Callback = function(value)
+			State.ragebotManipulation = value
 		end,
 	})
 

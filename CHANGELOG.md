@@ -1,5 +1,29 @@
 # Changelog
 
+~ Aurorat GUNFIGHT Update (v1.0.0)
+
+[+] New game support: GUNFIGHT (place id 78246366006885) — clean standalone `aurorat_gunfight.lua` using the Blossom UI library and GUNFIGHT's native combat stack (WeaponController, FireSystem, ByteNet FireWeapon, AudioSystem, SkinPainter)
+[+] Silent Aim: multi hitpart selection with per-hitpart hitchance, FOV circle (size, fill, gradient + spin, inside/outside/both outlines with width + color), team check, visible-only, max distance, prediction; redirects hits through walls with Magic Bullet; bullets are redirected through the FireSystem payload (origin/dir/target) without spoofing the gameplay camera frame
+[-] Removed Aimbot fully (code, UI tab, keybind, State settings, render and input hooks)
+[+] Ragebot: players + LocalTrainingBots, hitpart, range, team check, centered status indicator with selectable font; automatically enables No Spread, Magic Bullet and No Recoil while active and restores them when disabled
+[+] Exploits: No Spread (spread encode/resolve, pellet spread, SpreadSystem state and payload), Magic Bullet, No Recoil (animation-safe: zeroes recoil/camera kick inputs instead of resetting viewmodel/camera state, keeps receiver/action animations intact), Recoil Control (partial scaling of camera, sway, shake and kick)
+[+] Visuals: reorganized into ESP, Misc and World tabs under the Visuals category; ESP reworked with pooled PlayerGui entries (no per-frame CoreGui instance creation, clamped offscreen bounds); Misc holds Shoot Sound, Hit Sound and Weapon Skins (per-weapon skins via SkinPainter); World holds all world/weather visuals restored on disable
+[+] Spoofer: Username, Display name and Avatar spoofer now work across PlayerGui, CoreGui and workspace GUI labels (Blossom watermark, menus, lobby/party UI, Cmdr, billboards) and restore cleanly on disable; avatar spoofer is Roblox userid based and restores appearance on disable
+[+] Blossom settings: config save/load/unload/delete, autoload, themes, menu key; clean unload restores all hooks and UI
+
+~ Aurorat STRAFE FPS Update (v1.0.0)
+
+[+] New game support: STRAFE FPS (universe 9187332740) — all 10 queue/lobby place IDs mapped in loader.lua, profile `aurorat recode/strafe/`
+[+] Clean standalone rewrite on the Blossom interface (no rapid fire, no stale module hooks)
+[+] Silent aim rewritten around live ShootEvent raycasts: rewrites direction, endpoint, hit part/model and view time only when the raycast actually reaches the target; targets players and NPCs (Target NPCs toggle)
+[+] Silent aim options: FOV size, fill, gradient + spin, thickness, inner/outer outlines, hitparts (players + R6/R15 NPCs), sticky aim + keybind, prediction, visible check, FOV placement
+[+] Aimbot: hitpart, smoothness, prediction, visible check, target NPCs, FOV circle with outline, always-active or hold keybind
+[+] Ragebot: NPC + player targeting, hitpart, max distance, visible check, FOV, priority target list, hold key, auto reload, status indicator with font/color, game-native fire rate
+[+] Exploits: Magic Bullet (raycast-verified bullet teleport through walls), No Spread, No Recoil, Recoil Control + strength, Infinite Ammo, Auto Reload
+[+] ESP: box, name, health bar, distance, tracer, chams (with through-walls DepthMode), colors, player + NPC targets
+[+] Team awareness via TeamStateEvent (teammates ignored by default, toggle to target)
+[+] Configs / autoload / themes / watermark via Blossom settings tab; unload restores all hooks cleanly
+
 ~ Workspace folder update (all scripts)
 [+] Loader and every per-game script now create `aurorat recode/` (settings, themes, assets/ui|icons|audio|hitsounds|fonts|ue, ue/assets, custom, addons) in any executor's workspace
 [+] Configs now save to `aurorat recode/<game>/settings/` (remix, funkyfriday, nicosnextbots, hypershot; Da Hood stays `aurorat recode/aurorat_v3/settings/`), autoload at `aurorat recode/<game>/autoload.txt` — old `Blossom/` configs are not migrated
@@ -14,6 +38,7 @@
 [+] Aimbot: hitpart selector, smoothness 0-1, prediction, FOV circle/outline, optional hold keybind
 [+] Ragebot: gun selection, multi-target selection + search, view/stomp/random rotation settings, stomp height, weld stomp, random strafe distance, no strafe, auto-buy armor, status indicator with color
 [+] Zee Hood ShootGun remote interception for silent aim / aimbot / ragebot, live ReloadRequested + Reload remote support
+[+] Silent aim / aimbot / ragebot and manipulation shots now rewrite the live ShootGun remote args (origin, hit position, hit part, hit normal, range, aim point, ViewData) so shots actually register: ammo is consumed and the target takes damage
 [+] Visuals: active-target Highlight, tracer, KO check, grab check, wall check
 [+] Zee Hood desync CFrame hook and anti-detection cleanup on unload
 

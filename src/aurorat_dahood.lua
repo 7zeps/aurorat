@@ -23326,8 +23326,6 @@ _updateBaitPosInputs()
         ah(as,"Brightness","brightness",2,0,10,1)
         ah(as,"Exposure","exposure",0,-5,5,2)
         ah(as,"Latitude","sun latitude",41,-90,90)
-        ah(as,"Diffuse","diffuse",0,0,1,2)
-        ah(as,"Specular","reflections",0,0,1,2)
         local at=am(ar,"AmbientEnabled","ambient")
         ai(at,"Ambient","ambient")
         ai(at,"OutdoorAmbient","outdoor ambient")
@@ -23335,7 +23333,8 @@ _updateBaitPosInputs()
         ai(at,"ColorBottom","bottom tint")
         local au=am(ar,"ShadowsEnabled","shadows")
         ae(au,"Shadows","cast shadows",true)
-        ah(au,"ShadowSoftness","softness",.5,0,1,2)
+        local shadowSoft=am(ar,"ShadowSoftEnabled","shadow softness")
+        ah(shadowSoft,"ShadowSoftPercent","softness",20,0,100,0,"%")
         local av=C.World:AddLeftGroupbox("atmosphere", "cloud")
         local aw=am(av,"AtmosphereEnabled","atmosphere")
         ai(aw,"AtmosphereColor","color")
@@ -23382,15 +23381,21 @@ _updateBaitPosInputs()
         ah(aI,"BloomSize","size",24,0,56)
         ah(aI,"BloomThreshold","threshold",2,0,5,2)
         local aJ=am(aG,"SunRaysEnabled","sun rays")
-        ah(aJ,"SunIntensity","intensity",.1,0,1,2)
+        ah(aJ,"SunIntensity","intensity",.2,0,1,2)
         ah(aJ,"SunSpread","spread",1,0,1,2)
         local aK=am(aG,"BlurEnabled","blur")
         ah(aK,"BlurSize","strength",6,0,56)
         local aL=am(aG,"DepthEnabled","depth of field")
-        ah(aL,"FocusDistance","focus distance",25,0,500)
-        ah(aL,"FocusRadius","focus radius",20,0,500)
-        ah(aL,"NearIntensity","near intensity",0,0,1,2)
-        ah(aL,"FarIntensity","far intensity",.25,0,1,2)
+        ah(aL,"FocusDistance","focus distance",42,0,200)
+        ah(aL,"FocusRadius","focus radius",26,0,200)
+        ah(aL,"NearIntensity","near intensity",.12,0,1,2)
+        ah(aL,"FarIntensity","far intensity",.38,0,1,2)
+        local aEnv=am(aG,"EnvEnabled","environment scale")
+        ah(aEnv,"EnvDiffuse","diffuse",1,0,2,2)
+        ah(aEnv,"EnvSpecular","specular",1,0,2,2)
+        local aAmb=am(aG,"AmbienceEnabled","ambience")
+        ak(aAmb,"AmbienceType","ambience type",{"Rain","Rain 2","Melody","City","Windy Day","Thunder","Forest Rain Night","Light Rain Thunder"},1)
+        ah(aAmb,"AmbienceVolume","ambience volume",50,0,200,0,"%")
         local aM=C.World:AddLeftGroupbox("terrain", "mountain")
         local aN=am(aM,"WaterEnabled","water")
         ai(aN,"WaterColor","color")
@@ -23498,6 +23503,32 @@ _updateBaitPosInputs()
         c.World=ak
         local am,ao={},{}
         local aq,ar,as
+        local ambienceSounds={Rain=9112854440,["Rain 2"]=9112858162,Melody=9046863579,City=238385471,["Windy Day"]=159798309,Thunder=9064263922,["Forest Rain Night"]=5356133579,["Light Rain Thunder"]=9120018695}
+        local ambienceSound,dofEffect,dofSignature
+        local function applyAmbience()
+            if ai.AmbienceEnabled then
+                local id=ambienceSounds[ai.AmbienceType or "Rain"]
+                if id then
+                    if not ambienceSound or not ambienceSound.Parent then
+                        ambienceSound=Instance.new("Sound")
+                        ambienceSound.Name="\000"
+                        ambienceSound.Looped=true
+                        ambienceSound.Parent=game:GetService("SoundService")
+                    end
+                    local soundId="rbxassetid://"..tostring(id)
+                    if ambienceSound.SoundId~=soundId then
+                        ambienceSound.TimePosition=0
+                        ambienceSound.SoundId=soundId
+                    end
+                    local volume=tonumber(ai.AmbienceVolume)
+                    if not volume then volume=50 end
+                    ambienceSound.Volume=math.clamp(volume/100,0,3)
+                    ambienceSound.Playing=true
+                end
+            elseif ambienceSound then
+                ambienceSound.Playing=false
+            end
+        end
     ak.RefreshServer=function(at) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
     local au=workspace:GetAttribute("Server")
             if ai.ServerSpooferEnabled then
@@ -23615,7 +23646,7 @@ end
             if aL.Parent~=aJ then aL.Parent=aJ end
             return aL
     end    
-    local aI={"ColorCorrectionEffect","BloomEffect","SunRaysEffect","BlurEffect","DepthOfFieldEffect"}
+    local aI={"ColorCorrectionEffect","BloomEffect","SunRaysEffect","BlurEffect"}
     ak.Refresh=function(aJ) LPH_ATTRIBUTES(VM(OPAL),PRESET(FAST));        
     if not aJ.Alive then return end
             aJ:RefreshServer()
@@ -23626,8 +23657,13 @@ end
                 aC(ac,"Brightness",ai.Brightness)
                 aC(ac,"ExposureCompensation",ai.Exposure)
                 aC(ac,"GeographicLatitude",ai.Latitude)
-                aC(ac,"EnvironmentDiffuseScale",ai.Diffuse)
-                aC(ac,"EnvironmentSpecularScale",ai.Specular)
+            end
+            if ai.EnvEnabled then
+                aC(ac,"EnvironmentDiffuseScale",ai.EnvDiffuse)
+                aC(ac,"EnvironmentSpecularScale",ai.EnvSpecular)
+            else
+                aC(ac,"EnvironmentDiffuseScale",1)
+                aC(ac,"EnvironmentSpecularScale",1)
             end
             if ai.AmbientEnabled then
                 aC(ac,"Ambient",ai.Ambient);aC(ac,"OutdoorAmbient",ai.OutdoorAmbient)
@@ -23635,7 +23671,13 @@ end
             end
             if ai.ShadowsEnabled then
                 aC(ac,"GlobalShadows",ai.Shadows==true)
-                if ai.ShadowsEnabled then aC(ac,"ShadowSoftness",ai.ShadowSoftness)end
+            end
+            if ai.ShadowSoftEnabled then
+                local soft=tonumber(ai.ShadowSoftPercent)
+                if not soft then soft=20 end
+                aC(ac,"ShadowSoftness",math.clamp(soft/100,0,1))
+            else
+                aC(ac,"ShadowSoftness",.2)
             end
             local aK=ai.AtmosphereEnabled
             local aL=ai.FogEnabled or aK
@@ -23676,7 +23718,6 @@ end
                 BloomEffect={Enabled=ai.BloomEnabled,Properties={Intensity=ai.BloomIntensity,Size=ai.BloomSize,Threshold=ai.BloomThreshold}},
                 SunRaysEffect={Enabled=ai.SunRaysEnabled,Properties={Intensity=ai.SunIntensity,Spread=ai.SunSpread}},
                 BlurEffect={Enabled=ai.BlurEnabled,Properties={Size=ai.BlurSize}},
-                DepthOfFieldEffect={Enabled=ai.DepthEnabled,Properties={FocusDistance=ai.FocusDistance,InFocusRadius=ai.FocusRadius,NearIntensity=ai.NearIntensity,FarIntensity=ai.FarIntensity}}
             }
             for aQ,aR in ipairs(aI)do
                 local aS=aP[aR]
@@ -23686,6 +23727,30 @@ end
                 end
                 aS.Properties.Enabled=true
                 aH(aR,aT,ac,aS.Properties)
+            end
+            local activeDof=ai.DepthEnabled==true
+            for _,existing in ipairs(aG("DepthOfFieldEffect",ac))do
+                if existing~=dofEffect and activeDof then aC(existing,"Enabled",false)end
+            end
+            local dofKey=nil
+            if activeDof then
+                dofKey=string.format("%.4f|%.4f|%.4f|%.4f",tonumber(ai.FarIntensity) or 0,tonumber(ai.NearIntensity) or 0,tonumber(ai.FocusDistance) or 42,tonumber(ai.FocusRadius) or 26)
+            end
+            if dofKey~=dofSignature then
+                if dofEffect then pcall(function() dofEffect:Destroy() end);dofEffect=nil end
+                dofSignature=dofKey
+                if activeDof then
+                    local effect=Instance.new("DepthOfFieldEffect")
+                    effect.Name="aurorat world depthoffieldeffect"
+                    effect.FarIntensity=tonumber(ai.FarIntensity) or 0
+                    effect.NearIntensity=tonumber(ai.NearIntensity) or 0
+                    effect.FocusDistance=tonumber(ai.FocusDistance) or 42
+                    effect.InFocusRadius=tonumber(ai.FocusRadius) or 26
+                    effect.Parent=ac
+                    dofEffect=effect
+                end
+            elseif dofEffect and dofEffect.Parent~=ac then
+                dofEffect.Parent=ac
             end
             if ai.WaterEnabled then
                 aC(ah,"WaterColor",ai.WaterColor);aC(ah,"WaterTransparency",ai.WaterTransparency)
@@ -23704,6 +23769,7 @@ end
                 end
                 if next(aR)==nil then am[aQ]=nil end
             end
+            applyAmbience()
     end    
     local aJ=0
         h(ad.Heartbeat,function(aK) LPH_ATTRIBUTES(VM(NONE));
@@ -23721,6 +23787,9 @@ end
             if as and workspace:GetAttribute("Server")==ar then workspace:SetAttribute("Server",aq)end
             ad:UnbindFromRenderStep("aurorat_world_aspect_restore");ad:UnbindFromRenderStep("aurorat_world_aspect")
             ay()
+            if dofEffect then pcall(function() dofEffect:Destroy() end);dofEffect=nil end
+            dofSignature=nil
+            if ambienceSound then pcall(function() ambienceSound.Playing=false;ambienceSound:Destroy() end);ambienceSound=nil end
             for aL,aM in pairs(am)do for aN,aO in pairs(aM)do aB(aL,aN,aO)end end
             for aL,aM in pairs(ao)do aM:Destroy()end
             table.clear(am);table.clear(ao)
@@ -36226,116 +36295,359 @@ end
 local function installAuroratWeather(api,library,tabs,connect)
     local cfg=api.WorldSettings
     local run=game:GetService("RunService")
+    local players=game:GetService("Players")
     local weather={Alive=true}
     api.Weather=weather
-    cfg.WeatherEnabled=false;cfg.WeatherType="sakura";cfg.WeatherIntensity=1
-    cfg.WeatherSakuraColor=Color3.fromRGB(255,170,200)
-    cfg.WeatherSnowColor=Color3.new(1,1,1)
-    cfg.WeatherRainColor=Color3.fromRGB(180,215,255)
-    cfg.AmbienceEnabled=false;cfg.AmbienceType="Rain";cfg.AmbienceVolume=35
-    -- Ambience loops ported from sleepy.gg (AMBIENCE_SOUNDS).
-    local ambienceSounds={Rain="rbxassetid://9112854440",["Rain 2"]="rbxassetid://9112858162",Melody="rbxassetid://9046863579",City="rbxassetid://238385471",["Windy Day"]="rbxassetid://159798309",Thunder="rbxassetid://9064263922",["Forest Rain Night"]="rbxassetid://5356133579",["Light Rain Thunder"]="rbxassetid://9120018695"}
-    local ambienceSound=Instance.new("Sound")
-    ambienceSound.Name="aurorat ambience";ambienceSound.Looped=true;ambienceSound.Parent=game:GetService("SoundService")
-    weather.AmbienceSound=ambienceSound
-    local function refreshAmbience()
-        if not weather.Alive then
-            if ambienceSound.Playing then ambienceSound:Stop()end
-            return
+    local assets={
+        Droplet="rbxassetid://135953828575052",
+        Snowflake="rbxassetid://119888390708774",
+        Dot="rbxassetid://119455261341623",
+        Rain="rbxassetid://1822883048",
+        HeavyRain="rbxassetid://113640658844067",
+        Smoke="rbxasset://textures/particles/smoke_main.dds",
+        Sparkles="rbxasset://textures/particles/sparkles_main.dds",
+        StylizedSnow="rbxassetid://99851851",
+        Petal="rbxassetid://241650934",
+    }
+    weather.Assets=assets
+    local variety={"rain","heavy rain","snow","blizzard","fog","mist","snow stylized","ash","cherry blossom","rain stylized"}
+    local defs={
+        ["Rain (Stylized)"]={
+            tint=Color3.fromRGB(180,205,255),texture=assets.Sparkles,light=.6,base=.08,
+            speed={16,28},spread=2,rate=180,life={.55,1.1},rot=0,rot_min=0,rot_speed=0,
+            drag=0,accel=Vector3.new(0,-42,0),
+        },
+        ["Rain"]={
+            tint=Color3.fromRGB(225,235,255),texture=assets.Dot,light=.25,base=.4,
+            speed={85,105},spread=0,rate=260,life={.55,.75},rot=0,rot_min=0,rot_speed=0,
+            drag=0,accel=Vector3.new(0,-196.2,0),orientation=Enum.ParticleOrientation.VelocityParallel,
+            light_influence=.55,squash=-4,brightness=1.4,z_offset=1,plate=true,size_curve="taper",
+            layers={{},{}},
+        },
+        ["Heavy Rain"]={
+            tint=Color3.new(1,1,1),texture=assets.Rain,light=0,base=10,
+            speed={50,50},spread=0,rate=300,life={.8,.8},rot=0,rot_min=0,rot_speed=0,
+            drag=0,accel=Vector3.new(0,0,0),orientation=Enum.ParticleOrientation.FacingCameraWorldUp,
+            light_influence=0,squash=0,brightness=1,z_offset=0,plate=true,flat_size=true,
+            alpha={.25,.75,.7},
+        },
+        ["Snow"]={
+            tint=Color3.new(1,1,1),texture=assets.Snowflake,light=.3,base=.42,
+            speed={2.5,6},spread=22,rate=110,life={6,11},rot=360,rot_min=0,rot_speed=22,
+            drag=3.4,accel=Vector3.new(.6,-3.2,.25),
+            layers={
+                {texture=assets.Dot,size=.35,rate=.8},
+                {texture=assets.Droplet,size=.7,rate=.6},
+                {texture=assets.Snowflake,size=1.3,rate=.5},
+            },
+        },
+        ["Blizzard"]={
+            tint=Color3.fromRGB(235,243,255),texture=assets.Snowflake,light=.35,base=.5,
+            speed={14,26},spread=32,rate=240,life={2.5,4.5},rot=360,rot_min=0,rot_speed=65,
+            drag=1.6,accel=Vector3.new(11,-14,4),
+            layers={
+                {texture=assets.Dot,size=.4,rate=1},
+                {texture=assets.Droplet,size=.75,rate=.7},
+                {texture=assets.Snowflake,size=1.4,rate=.6},
+                {texture=assets.Rain,size=5,rate=.35,orientation=Enum.ParticleOrientation.FacingCameraWorldUp},
+            },
+        },
+        ["Fog"]={
+            tint=Color3.fromRGB(200,200,210),texture=assets.Smoke,light=.02,base=3.5,
+            speed={.4,1.2},spread=40,rate=60,life={8,14},rot=360,rot_min=0,rot_speed=5,
+            drag=5,accel=Vector3.new(.2,-.15,.1),
+        },
+        ["Mist"]={
+            tint=Color3.fromRGB(225,230,240),texture=assets.Smoke,light=.08,base=2.2,
+            speed={.3,.9},spread=45,rate=45,life={9,15},rot=360,rot_min=0,rot_speed=4,
+            drag=5.5,accel=Vector3.new(.15,-.1,.1),
+        },
+        ["Snow (Stylized)"]={
+            tint=Color3.fromRGB(255,255,255),texture=assets.StylizedSnow,light=.85,base=.18,
+            speed={.35,1.4},spread=12,rate=95,life={5,9},rot=360,rot_min=0,rot_speed=35,
+            drag=3.2,accel=Vector3.new(.35,-2.1,.15),sparkle=true,
+        },
+        ["Ash"]={
+            tint=Color3.fromRGB(140,140,145),texture=assets.Smoke,light=.08,base=.22,
+            speed={.2,.9},spread=25,rate=70,life={5,10},rot=360,rot_min=0,rot_speed=18,
+            drag=2.8,accel=Vector3.new(.2,-1.1,-.1),
+        },
+        ["Cherry Blossom"]={
+            tint=Color3.fromRGB(255,160,200),texture=assets.Petal,light=.35,base=.28,
+            speed={.4,1.6},spread=25,rate=55,life={4.5,8},rot=360,rot_min=0,rot_speed=90,
+            drag=2.6,accel=Vector3.new(.55,-1.4,.25),
+        },
+    }
+    defs["Snow Stylized"]=defs["Snow (Stylized)"]
+    defs["Rain Stylized"]=defs["Rain (Stylized)"]
+    weather.Presets=defs
+    local aliases={
+        ["rain stylized"]="Rain Stylized",["rain (stylized)"]="Rain (Stylized)",
+        ["snow stylized"]="Snow Stylized",["snow (stylized)"]="Snow (Stylized)",
+        ["rain"]="Rain",["heavy rain"]="Heavy Rain",["snow"]="Snow",["blizzard"]="Blizzard",
+        ["fog"]="Fog",["mist"]="Mist",["ash"]="Ash",["cherry blossom"]="Cherry Blossom",
+    }
+    local function resolveType(value)
+        local key=aliases[string.lower(tostring(value or ""))]
+        if key then return key end
+        return "Snow"
+    end
+    cfg.WeatherEnabled=false
+    cfg.WeatherType="Snow"
+    cfg.WeatherDensity=100
+    cfg.WeatherSize=100
+    cfg.WeatherSpeed=100
+    cfg.WeatherLifetime=100
+    cfg.WeatherOpacity=85
+    cfg.WeatherTimeScale=1
+    cfg.WeatherRadius=50
+    cfg.WeatherHeight=22
+    cfg.WeatherIntensity=1
+    cfg.WeatherStartColor=Color3.new(1,1,1)
+    cfg.WeatherMidColor=Color3.new(1,1,1)
+    cfg.WeatherEndColor=Color3.new(1,1,1)
+    local function number(value,fallback)
+        local result=tonumber(value)
+        if result==nil or result~=result then return fallback end
+        return result
+    end
+    local function multiplyColor(tint,value)
+        local other=value or Color3.new(1,1,1)
+        return Color3.new(tint.R*other.R,tint.G*other.G,tint.B*other.B)
+    end
+    local function tuneEmitter(emitter,def,layer,index)
+        layer=layer or {}
+        local density=math.clamp(number(cfg.WeatherDensity,100),10,200)/100
+        local intensity=math.clamp(number(cfg.WeatherIntensity,1),.25,2)
+        local sizeMult=math.clamp(number(cfg.WeatherSize,100),20,400)/100
+        local speedMult=math.clamp(number(cfg.WeatherSpeed,100),10,400)/100
+        local opacity=math.clamp(number(cfg.WeatherOpacity,85),10,100)/100
+        local lifetime=math.clamp(number(cfg.WeatherLifetime,100),25,300)/100
+        local timescale=math.clamp(number(cfg.WeatherTimeScale,1),.05,1)
+        local size=number(def.base,1)*sizeMult*number(layer.size,1)
+        local tint=def.tint or Color3.new(1,1,1)
+        emitter.Texture=layer.texture or def.texture or ""
+        local orientation=layer.orientation or def.orientation
+        if orientation then emitter.Orientation=orientation end
+        emitter.Color=ColorSequence.new({
+            ColorSequenceKeypoint.new(0,multiplyColor(tint,cfg.WeatherStartColor)),
+            ColorSequenceKeypoint.new(.5,multiplyColor(tint,cfg.WeatherMidColor)),
+            ColorSequenceKeypoint.new(1,multiplyColor(tint,cfg.WeatherEndColor)),
+        })
+        emitter.LightEmission=number(def.light,0)
+        emitter.LightInfluence=number(def.light_influence,0)
+        if def.size_curve=="taper" then
+            emitter.Size=NumberSequence.new({
+                NumberSequenceKeypoint.new(0,size),
+                NumberSequenceKeypoint.new(.5,size*.2),
+                NumberSequenceKeypoint.new(1,0),
+            })
+        elseif def.flat_size then
+            emitter.Size=NumberSequence.new(size)
+        else
+            emitter.Size=NumberSequence.new({
+                NumberSequenceKeypoint.new(0,size*.85),
+                NumberSequenceKeypoint.new(.55,size),
+                NumberSequenceKeypoint.new(1,size*.55),
+            })
         end
-        if cfg.AmbienceEnabled and cfg.WeatherEnabled then
-            local id=ambienceSounds[cfg.AmbienceType]
-            if id and ambienceSound.SoundId~=id then ambienceSound.SoundId=id end
-            ambienceSound.Volume=math.clamp((tonumber(cfg.AmbienceVolume)or 35)/100,0,1)*2
-            if not ambienceSound.Playing then ambienceSound:Play() end
-        elseif ambienceSound.Playing then ambienceSound:Stop() end
+        if def.alpha then
+            local a3=number(def.alpha[3],.5)
+            local peak=1-(1-a3)*opacity
+            emitter.Transparency=NumberSequence.new({
+                NumberSequenceKeypoint.new(0,1),
+                NumberSequenceKeypoint.new(math.clamp(number(def.alpha[1],.2),0,1),peak),
+                NumberSequenceKeypoint.new(math.clamp(number(def.alpha[2],.8),0,1),peak),
+                NumberSequenceKeypoint.new(1,1),
+            })
+        else
+            local remaining=1-opacity
+            emitter.Transparency=NumberSequence.new({
+                NumberSequenceKeypoint.new(0,math.clamp(remaining*.35,0,.85)),
+                NumberSequenceKeypoint.new(.75,math.clamp(remaining*.55+.08,0,.9)),
+                NumberSequenceKeypoint.new(1,1),
+            })
+        end
+        local speed=def.speed or {1,1}
+        emitter.Speed=NumberRange.new(number(speed[1],1)*speedMult,number(speed[2],1)*speedMult)
+        local spread=number(def.spread,0)
+        emitter.SpreadAngle=Vector2.new(spread,spread)
+        emitter.Rate=math.clamp(number(def.rate,1)*number(layer.rate,1)*density*intensity,5,420)
+        local life=def.life or {1,1}
+        emitter.Lifetime=NumberRange.new(number(life[1],1)*lifetime,number(life[2],1)*lifetime)
+        emitter.Rotation=NumberRange.new(number(def.rot_min,0),number(def.rot,0))
+        local rotSpeed=number(def.rot_speed,0)
+        emitter.RotSpeed=NumberRange.new(-rotSpeed,rotSpeed)
+        emitter.Drag=number(def.drag,0)
+        local accel=def.accel or Vector3.new(0,0,0)
+        emitter.Acceleration=Vector3.new(accel.X,accel.Y*speedMult,accel.Z)
+        pcall(function() emitter.VelocityInheritance=0 end)
+        pcall(function() emitter.Squash=NumberSequence.new(number(def.squash,0)) end)
+        pcall(function() emitter.Brightness=number(def.brightness,1) end)
+        pcall(function() emitter.ZOffset=number(def.z_offset,0) end)
+        pcall(function() emitter.TimeScale=timescale end)
+        if def.plate then
+            emitter.LockedToPart=true
+            emitter.EmissionDirection=Enum.NormalId.Bottom
+        else
+            emitter.LockedToPart=false
+            emitter.Shape=Enum.ParticleEmitterShape.Box
+            emitter.ShapeStyle=Enum.ParticleEmitterShapeStyle.Volume
+            emitter.ShapePartial=1
+        end
+        emitter:SetAttribute("aurorat_weather_layer",index or 0)
     end
-    local group=tabs.World:AddRightGroupbox("weather", "cloud-rain")
-    local enabled=group:AddToggle("V3World_WeatherEnabled",{Text="weather",Default=false,Callback=function(value)cfg.WeatherEnabled=value;if weather.Refresh then weather:Refresh()end end})
-    local dep=group:AddDependencyBox();dep:SetupDependencies({{enabled,true}})
-    dep:AddDropdown("V3World_WeatherType",{Text="effect",Values={"sakura","snow","rain","heavy rain","blizzard"},Default="sakura",Callback=function(value)cfg.WeatherType=value;if weather.Refresh then weather:Refresh()end end})
-    dep:AddToggle("V3World_AmbienceEnabled",{Text="ambience sound",Default=false,Callback=function(value)cfg.AmbienceEnabled=value;refreshAmbience()end})
-    dep:AddDropdown("V3World_AmbienceType",{Text="ambience",Values={"Rain","Rain 2","Melody","City","Windy Day","Thunder","Forest Rain Night","Light Rain Thunder"},Default="Rain",Callback=function(value)cfg.AmbienceType=value;refreshAmbience()end})
-    dep:AddSlider("V3World_AmbienceVolume",{Text="ambience volume",Default=35,Min=0,Max=100,Callback=function(value)cfg.AmbienceVolume=value;refreshAmbience()end})
-    dep:AddSlider("V3World_WeatherIntensity",{Text="intensity",Default=1,Min=.25,Max=2,Rounding=2,Callback=function(value)cfg.WeatherIntensity=value;if weather.Refresh then weather:Refresh()end end})
-    for _,entry in ipairs({{"Sakura","sakura color"},{"Snow","snow color"},{"Rain","rain color"}})do
-        local key="Weather"..entry[1].."Color"
-        dep:AddLabel(entry[2]):AddColorPicker("V3World_"..key,{Title=entry[2],Default=cfg[key],Callback=function(value)
-            cfg[key]=value;if weather.Refresh then weather:Refresh()end
-        end})
+    local function tuneSparkle(sparkle,main,def)
+        tuneEmitter(sparkle,def,{},0)
+        sparkle.Texture=assets.Sparkles
+        sparkle.Rate=(main and main.Rate or sparkle.Rate)*.25
+        sparkle.LightEmission=1
+        local scale=math.clamp(number(cfg.WeatherSize,100),20,400)/100
+        sparkle.Size=NumberSequence.new(.06*scale,.12*scale)
     end
-    local function position(part,style,camera)
-        local cf=camera.CFrame
-        if weather.PositionPart==part and weather.PositionCamera==camera and weather.PositionStyle==style and weather.PositionCameraFrame==cf then return end
-        weather.PositionPart=part;weather.PositionCamera=camera;weather.PositionStyle=style;weather.PositionCameraFrame=cf
-        if style=="sakura"then
-            local flat=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
-            flat=flat.Magnitude<.05 and Vector3.new(0,0,-1)or flat.Unit
-            part.CFrame=CFrame.new(cf.Position+flat*(260*.22)+Vector3.new(0,140*.5-26,0))
-        else part.CFrame=CFrame.new(cf.Position+Vector3.new(0,35,0))end
+    local function disconnectFollow()
+        if weather.Follow then weather.Follow:Disconnect();weather.Follow=nil end
     end
     local function clear()
-        local part=weather.Part
-        weather.Part=nil;weather.Emitter=nil;weather.Style=nil
-        weather.PositionPart=nil;weather.PositionCamera=nil;weather.PositionStyle=nil;weather.PositionCameraFrame=nil
-        if part then part:Destroy()end
+        disconnectFollow()
+        local root=weather.Root
+        weather.Root=nil;weather.EffectType=nil;weather.Def=nil
+        weather.Emitter=nil;weather.Sparkle=nil;weather.FollowStep=nil
+        if root then root:Destroy() end
+    end
+    local function apply()
+        clear()
+        if not weather.Alive or not api.Alive or not cfg.WeatherEnabled then return end
+        local name=resolveType(cfg.WeatherType)
+        local def=defs[name]
+        weather.EffectType=name;weather.Def=def
+        local root=Instance.new("Part")
+        root.Name="Atmosphere"
+        root.Size=Vector3.new(50,1.2,50)
+        root.Anchored=true;root.CanCollide=false;root.CanTouch=false;root.CanQuery=false
+        root.CastShadow=false;root.Transparency=1
+        root.TopSurface=Enum.SurfaceType.Smooth;root.BottomSurface=Enum.SurfaceType.Smooth
+        local main
+        if def.layers then
+            for index,layer in ipairs(def.layers)do
+                local emitter=Instance.new("ParticleEmitter")
+                emitter.Name="Layer"..index
+                tuneEmitter(emitter,def,layer,index)
+                emitter.Parent=root
+                if index==1 then main=emitter end
+            end
+        else
+            main=Instance.new("ParticleEmitter")
+            main.Name="Main"
+            tuneEmitter(main,def,{},1)
+            main.Parent=root
+        end
+        weather.Emitter=main
+        if def.sparkle and main then
+            local sparkle=Instance.new("ParticleEmitter")
+            sparkle.Name="Sparkle"
+            tuneSparkle(sparkle,main,def)
+            sparkle.Parent=root
+            weather.Sparkle=sparkle
+        end
+        weather.Root=root
+        root.Parent=workspace
+        local lastFollow=0
+        local function step()
+            if not weather.Alive or weather.Root~=root or not root.Parent then return end
+            local radius=math.clamp(number(cfg.WeatherRadius,50),20,120)
+            local height=math.clamp(number(cfg.WeatherHeight,22),8,60)
+            if def.plate then
+                local camera=workspace.CurrentCamera
+                if camera then
+                    root.Size=Vector3.new(radius,1,radius)
+                    root.CFrame=CFrame.new(camera.CFrame.Position+Vector3.new(0,height,0))
+                end
+            else
+                local now=os.clock()
+                if now-lastFollow<.1 then return end
+                lastFollow=now
+                local player=players.LocalPlayer
+                local character=player and player.Character
+                local hrp=character and character:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    root.Size=Vector3.new(radius,height,radius)
+                    root.CFrame=CFrame.new(hrp.Position+Vector3.new(0,height*.4,0))
+                end
+            end
+        end
+        weather.FollowStep=step
+        step()
+        weather.Follow=connect(run.Heartbeat,step)
+    end
+    function weather:Retune()
+        local root=self.Root
+        if not root or not root.Parent or not self.Def then return end
+        local main
+        local index=0
+        for _,child in ipairs(root:GetChildren())do
+            if child:IsA("ParticleEmitter") and child.Name~="Sparkle" then
+                index+=1
+                local layer=self.Def.layers and self.Def.layers[index] or {}
+                tuneEmitter(child,self.Def,layer,index)
+                if index==1 then main=child end
+            end
+        end
+        self.Emitter=main
+        if self.Sparkle and self.Sparkle.Parent==root and main then
+            tuneSparkle(self.Sparkle,main,self.Def)
+        end
     end
     function weather:Refresh()
-        local camera=workspace.CurrentCamera
-        if not self.Alive or not api.Alive or not cfg.WeatherEnabled or not camera then clear();refreshAmbience();return end
-        refreshAmbience()
-        local style=cfg.WeatherType
-        if style~="rain"and style~="heavy rain"and style~="snow"and style~="blizzard"then style="sakura"end
-        if not self.Part or not self.Part.Parent or not self.Emitter or self.Emitter.Parent~=self.Part or self.Style~=style then
-            clear()
-            local part=Instance.new("Part");part.Name="aurorat weather";part.Size=style=="sakura"and Vector3.new(260,140,260)or Vector3.new(120,1,120)
-            part.Transparency=1;part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false
-            local emitter=Instance.new("ParticleEmitter");emitter.Name=style;emitter.EmissionDirection=Enum.NormalId.Bottom
-            emitter.LightInfluence=0;emitter.LightEmission=.3;emitter.LockedToPart=false
-            emitter.SpreadAngle=Vector2.new(20,20)
-            emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.1,.15),NumberSequenceKeypoint.new(.85,.15),NumberSequenceKeypoint.new(1,1)})
-            if style=="rain"then
-                -- sleepy.gg rain droplet texture
-                emitter.Texture="rbxassetid://1822883048";emitter.Lifetime=NumberRange.new(.8,1.2);emitter.Speed=NumberRange.new(90,110)
-                emitter.Size=NumberSequence.new(2);emitter.Color=ColorSequence.new(Color3.fromRGB(180,215,255));emitter.Orientation=Enum.ParticleOrientation.VelocityParallel
-            elseif style=="heavy rain"then
-                emitter.Texture="rbxassetid://113640658844067";emitter.Lifetime=NumberRange.new(.6,1);emitter.Speed=NumberRange.new(120,160)
-                emitter.Size=NumberSequence.new(2.5);emitter.Color=ColorSequence.new(Color3.fromRGB(180,215,255));emitter.Orientation=Enum.ParticleOrientation.VelocityParallel
-            elseif style=="snow"or style=="blizzard"then
-                emitter.Texture="rbxassetid://119888390708774";emitter.Lifetime=NumberRange.new(4,6);emitter.Speed=NumberRange.new(10,16)
-                emitter.Size=NumberSequence.new(.35);emitter.Color=ColorSequence.new(Color3.new(1,1,1));emitter.RotSpeed=NumberRange.new(-30,30)
-                emitter.Acceleration=Vector3.new(2,-1,0)
-            else
-                emitter.Texture="rbxasset://textures/particles/smoke_main.dds"
-                emitter.LightEmission=.4;emitter.ZOffset=0;emitter.Drag=0
-                emitter.Lifetime=NumberRange.new(5,7);emitter.Speed=NumberRange.new(5,10)
-                emitter.Acceleration=Vector3.new(4,-5,2);emitter.SpreadAngle=Vector2.new(40,40)
-                emitter.Rotation=NumberRange.new(0,360);emitter.RotSpeed=NumberRange.new(-80,80)
-                emitter.Squash=NumberSequence.new(1.4);emitter.Size=NumberSequence.new(.5)
-                emitter.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.15),NumberSequenceKeypoint.new(.85,.25),NumberSequenceKeypoint.new(1,1)})
-                emitter.Shape=Enum.ParticleEmitterShape.Box;emitter.ShapeStyle=Enum.ParticleEmitterShapeStyle.Volume
-            end
-            self.Part=part;self.Emitter=emitter;self.Style=style
-            position(part,style,camera);part.Parent=workspace;emitter.Parent=part
-            if style=="sakura"then emitter:Emit(math.clamp(((math.floor(200*(cfg.WeatherIntensity or 1)*.16)) :: any),30,140))end
+        if not self.Alive or not api.Alive or not cfg.WeatherEnabled then
+            if self.Root then clear() end
+            return
         end
-        self.Emitter.Rate=(style=="heavy rain"and 1600 or style=="rain"and 1000 or style=="snow"and 180 or style=="blizzard"and 700 or 200)*math.clamp(cfg.WeatherIntensity or 1,.25,2)
-        self.Emitter.Color=ColorSequence.new((style=="rain"or style=="heavy rain")and cfg.WeatherRainColor or (style=="snow"or style=="blizzard")and cfg.WeatherSnowColor or cfg.WeatherSakuraColor)
-        if self.Part.Parent~=workspace then self.Part.Parent=workspace end;position(self.Part,style,camera)
+        local name=resolveType(cfg.WeatherType)
+        if not self.Root or not self.Root.Parent or self.EffectType~=name then
+            apply()
+        else
+            self:Retune()
+        end
     end
-    local connection=connect(run.RenderStepped,function()
-        if not weather.Alive or not api.Alive then return end
-        if cfg.WeatherEnabled then
-            local camera=workspace.CurrentCamera
-            if not camera then clear()
-            elseif not weather.Part or not weather.Part.Parent or not weather.Emitter or weather.Emitter.Parent~=weather.Part then weather:Refresh()
-            else position(weather.Part,weather.Style,camera)end
-        elseif weather.Part or ambienceSound.Playing then clear();refreshAmbience()end
-    end)
-    local changed=connect(workspace:GetPropertyChangedSignal("CurrentCamera"),function()weather:Refresh()end)
+    local group=tabs.World:AddRightGroupbox("weather", "cloud-rain")
+    local enabled=group:AddToggle("V3World_WeatherEnabled",{Text="weather",Default=false,Callback=function(value)
+        cfg.WeatherEnabled=value
+        weather:Refresh()
+    end})
+    local dep=group:AddDependencyBox();dep:SetupDependencies({{enabled,true}})
+    dep:AddDropdown("V3World_WeatherType",{Text="weather type",Values={"Rain","Heavy Rain","Snow","Blizzard","Fog","Mist","Snow Stylized","Ash","Cherry Blossom","Rain Stylized"},Default="Snow",Callback=function(value)
+        cfg.WeatherType=value
+        weather:Refresh()
+    end})
+    local function slider(key,text,minimum,maximum,default,rounding,suffix)
+        return dep:AddSlider("V3World_"..key,{Text=text,Default=default,Min=minimum,Max=maximum,Rounding=rounding or 0,Suffix=suffix or "",Compact=true,Callback=function(value)
+            cfg[key]=value
+            weather:Refresh()
+        end})
+    end
+    slider("WeatherDensity","density",10,200,100,0,"%")
+    slider("WeatherSize","particle size",20,400,100,0,"%")
+    slider("WeatherSpeed","fall speed",10,400,100,0,"%")
+    slider("WeatherLifetime","particle lifetime",25,300,100,0,"%")
+    slider("WeatherOpacity","particle opacity",10,100,85,0,"%")
+    slider("WeatherTimeScale","timescale",.05,1,1,2,"x")
+    slider("WeatherRadius","weather radius",20,120,50,0," studs")
+    slider("WeatherHeight","weather height",8,60,22,0," studs")
+    slider("WeatherIntensity","intensity",.25,2,1,2,"x")
+    local function picker(key,text)
+        dep:AddLabel(text):AddColorPicker("V3World_"..key,{Title=text,Default=cfg[key],Callback=function(value)
+            cfg[key]=value
+            weather:Refresh()
+        end})
+    end
+    picker("WeatherStartColor","start color")
+    picker("WeatherMidColor","mid color")
+    picker("WeatherEndColor","end color")
     function weather:Destroy()
         if not self.Alive then return end
-        self.Alive=false;connection:Disconnect();changed:Disconnect();clear();pcall(function() ambienceSound:Stop();ambienceSound:Destroy() end)
+        self.Alive=false
+        clear()
     end
     weather:Refresh()
     return weather
