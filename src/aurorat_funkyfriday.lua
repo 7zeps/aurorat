@@ -2519,8 +2519,8 @@ function Window:Toggle()
 end
 
 local ConfigMemory = {}
-local CONFIG_FOLDER = "aurorat recode/funkyfriday"
-local CONFIG_SETTINGS_FOLDER = CONFIG_FOLDER .. "/settings"
+local CONFIG_FOLDER = "aurorat recode/aurorat recode/settings/games/funkyfriday"
+local CONFIG_SETTINGS_FOLDER = CONFIG_FOLDER
 local function ensureFolder(path)
 	if typeof(makefolder) ~= "function" or typeof(isfolder) ~= "function" then return end
 	local current = ""
@@ -2531,7 +2531,9 @@ local function ensureFolder(path)
 end
 local function ensureConfigFolders()
 	ensureFolder("aurorat recode")
-	ensureFolder("aurorat recode/settings")
+	ensureFolder("aurorat recode/aurorat recode")
+	ensureFolder("aurorat recode/aurorat recode/settings")
+	ensureFolder("aurorat recode/aurorat recode/settings/games")
 	ensureFolder("aurorat recode/themes")
 	ensureFolder("aurorat recode/assets")
 	ensureFolder("aurorat recode/assets/ui")

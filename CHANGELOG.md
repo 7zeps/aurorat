@@ -10,6 +10,7 @@
 [+] Added the Blossom Settings tab with config profiles (save/load/unload/delete/overwrite), autoload configs, theming, menu key, watermark, hotkey list, menu font and text weight
 [+ UI category fix: a new `Menu` category now holds the Settings tab (it previously appeared under Visuals)
 [+ Workspace reorganization: AEGIS config folders and the loader now follow the new layout (`aurorat recode/assets/...`, `aurorat recode/themes`, `aurorat recode/welcomed.txt`, and `aurorat recode/aurorat recode/settings/games/<profile>`; the loader only creates/downloads missing files)
+[+ Config path fix: all game scripts now save configs under `aurorat recode/aurorat recode/settings/games/<profile>` instead of the old per-game folder
 [+ ESP visibility: added a `Visible / Invisible` toggle plus visible/invisible colors (defaults green/red); box, gradient and name/distance/tool text colors follow whether the target is occluded from camera
 [+ Aimbot head lock fix: fresh Head part center from `Ballistics.PartCenter` is nudged down slightly so the aim lock is no longer higher than the head
 [+ Shoot sounds: toggle + sound selector + test button; throttled local mp3 playback from `aurorat recode/assets/hitsounds/`
