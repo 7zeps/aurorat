@@ -1,4 +1,4 @@
--- Aurorat loader: picks the build for this place, run anywhere (workspace folder: aurorat recode).
+-- Aurorat loader: picks the build for this place, run anywhere.
 local FILES = {
 	[6520999642] = "aurorat_remix.lua", -- Basically FNF: Remix
 	[6447798030] = "aurorat_funkyfriday.lua", -- Funky Friday
@@ -17,16 +17,18 @@ local FILES = {
 	[116118286829936] = "aurorat_strafe.lua", -- STRAFE FPS: Nuketown 24/7
 	[117605306053829] = "aurorat_strafe.lua", -- STRAFE FPS: Duels
 	[133687195677358] = "aurorat_strafe.lua", -- STRAFE FPS: Casual (Crossplay)
+	[125269738749167] = "aurorat_aegis.lua", -- AEGIS
 }
 local PROFILES = {
-	["aurorat_remix.lua"] = "remix",
+	["aurorat_remix.lua"] = "basicallyfnfremix",
 	["aurorat_funkyfriday.lua"] = "funkyfriday",
 	["aurorat_nicosnextbots.lua"] = "nicosnextbots",
-	["aurorat_dahood.lua"] = "aurorat_v3",
+	["aurorat_dahood.lua"] = "dahood",
 	["aurorat_gunfight.lua"] = "gunfight",
 	["aurorat_hypershot.lua"] = "hypershot",
 	["aurorat_zeehood.lua"] = "zeehood",
-	["aurorat_strafe.lua"] = "strafe",
+	["aurorat_strafe.lua"] = "strafefps",
+	["aurorat_aegis.lua"] = "aegis",
 }
 local HIT_SOUNDS = {
 	"AmongUs.mp3", "Bameware.mp3", "Bonk.mp3", "Bow.mp3", "Bubble.mp3",
@@ -40,7 +42,7 @@ if not file then
 	return warn("Aurorat doesn't support this game yet, but you still can make a suggestion in the discord server, dc.gg/aurorat")
 end
 
--- Create "aurorat recode" and its subfolders in any executor's workspace.
+-- Create the Aurorat workspace layout if it does not exist yet.
 local function ensureFolder(path)
 	if typeof(makefolder) ~= "function" or typeof(isfolder) ~= "function" then return end
 	local current = ""
@@ -50,33 +52,40 @@ local function ensureFolder(path)
 	end
 end
 
-local function ensureFolders(profile)
+local PREFIX = "aurorat recode/"
+
+local function ensureFolders()
 	for _, path in ipairs({
-		"aurorat recode",
-		"aurorat recode/settings",
-		"aurorat recode/themes",
-		"aurorat recode/assets",
-		"aurorat recode/assets/ui",
-		"aurorat recode/assets/icons",
-		"aurorat recode/assets/audio",
-		"aurorat recode/assets/hitsounds",
-		"aurorat recode/assets/fonts",
-		"aurorat recode/assets/ue",
-		"aurorat recode/ue",
-		"aurorat recode/ue/assets",
-		"aurorat recode/custom",
-		"aurorat recode/addons",
+		PREFIX,
+		PREFIX .. "assets",
+		PREFIX .. "assets/fonts",
+		PREFIX .. "assets/hitsounds",
+		PREFIX .. "assets/icons",
+		PREFIX .. "themes",
+		PREFIX .. "aurorat recode",
+		PREFIX .. "aurorat recode/settings",
+		PREFIX .. "aurorat recode/settings/games",
 	}) do
 		ensureFolder(path)
 	end
-	if profile then
-		ensureFolder("aurorat recode/" .. profile)
-		ensureFolder("aurorat recode/" .. profile .. "/settings")
+	for _, profile in pairs(PROFILES) do
+		ensureFolder(PREFIX .. "aurorat recode/settings/games/" .. profile)
 	end
 end
 
-local profile = PROFILES[file]
-ensureFolders(profile)
+ensureFolders()
+
+local function ensureTextFile(path, contents)
+	if typeof(isfile) == "function" and isfile(path) then
+		return true
+	end
+	local parent = path:match("^(.*)/[^/]*$")
+	if parent then ensureFolder(parent) end
+	if typeof(writefile) ~= "function" then
+		return false
+	end
+	return pcall(writefile, path, contents)
+end
 
 -- Download a file from the repo raw URL into the workspace if it is missing.
 local function ensureFile(path, url)
@@ -100,15 +109,16 @@ end
 
 local RAW = "https://raw.githubusercontent.com/7zeps/aurorat/main/"
 
--- The game scripts check for logo.png in the current directory and in aurorat recode/assets.
-ensureFile("logo.png", RAW .. "logo.png")
-ensureFile("aurorat recode/assets/logo.png", RAW .. "logo.png")
+-- Workspace files.
+ensureTextFile(PREFIX .. "welcomed.txt", "1")
+ensureFile(PREFIX .. "assets/logo.png", RAW .. "logo.png")
+ensureFile(PREFIX .. "assets/logo_v2.png", RAW .. "assets/logo_v2.png")
+ensureFile(PREFIX .. "assets/fonts/burbankbigcondensedblack.otf", RAW .. "assets/fonts/burbankbigcondensedblack.otf")
+ensureFile(PREFIX .. "assets/fonts/burbankbigcondensedblack.font", RAW .. "assets/fonts/burbankbigcondensedblack.font")
+ensureFile(PREFIX .. "assets/icons/aurorat_desync_juju_v6.png", RAW .. "assets/icons/aurorat_desync_juju_v6.png")
 
--- Hypershot hit/shoot sounds live in aurorat recode/assets/hitsounds.
-if file == "aurorat_hypershot.lua" then
-	for _, name in ipairs(HIT_SOUNDS) do
-		ensureFile("aurorat recode/assets/hitsounds/" .. name, RAW .. "assets/hitsounds/" .. name)
-	end
+for _, name in ipairs(HIT_SOUNDS) do
+	ensureFile(PREFIX .. "assets/hitsounds/" .. name, RAW .. "assets/hitsounds/" .. name)
 end
 
 local url = RAW .. "src/" .. file
