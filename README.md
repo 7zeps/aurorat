@@ -3,15 +3,8 @@
 `loader.lua` picks the build for the current game and prepares the Aurorat workspace.
 
 ## Loadstring
-
-After downloading the selected build from the repo, the loader compiles it with `loadstring` and executes the resulting chunk:
-
 ```lua
-local chunk, err = loadstring(source)
-if not chunk then
-    return warn("Aurorat failed to compile: " .. tostring(err))
-end
-return chunk()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/7zeps/aurorat/main/loader.lua"))()
 ```
 
 The chunk is the `src/<build>.lua` file for the current place id.
